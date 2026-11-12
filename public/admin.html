@@ -15,7 +15,7 @@
     <div class="admin-brand">
       <img src="/assets/icon-192x192.png" alt="Logo SMP Al Falah Assalam" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover;">
       <div>
-        <h1 style="font-size: 1.15rem; font-weight: 800; color: #0a3d24; margin: 0;">PANEL ADMINISTRATOR HR</h1>
+        <h1 style="font-size: 1.15rem; font-weight: 800; color: #0a3d24; margin: 0;">Dashboard admin</h1>
         <div style="font-size: 0.78rem; color: #64748b;">SMP Al Falah Assalam Tropodo</div>
       </div>
     </div>
@@ -41,22 +41,22 @@
     <div class="admin-tab-nav">
       <button class="tab-btn active" id="tabBtnAttendance" onclick="switchTab('attendance')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px; vertical-align: middle;"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg>
-        Rekap & Monitoring Absensi
+        Absensi
       </button>
 
       <button class="tab-btn" id="tabBtnEmployees" onclick="switchTab('employees')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px; vertical-align: middle;"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
-        Manajemen Guru/Karyawan
+        Pegawai
       </button>
 
       <button class="tab-btn" id="tabBtnLeave" onclick="switchTab('leave')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px; vertical-align: middle;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-        Verifikasi Izin/Sakit
+        Pengajuan izin
       </button>
 
       <button class="tab-btn" id="tabBtnAudit" onclick="switchTab('audit')">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-right: 6px; vertical-align: middle;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path></svg>
-        Log Audit Keamanan & Deteksi
+        Log aktivitas
       </button>
     </div>
 
@@ -145,6 +145,10 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
               Cari
             </button>
+            <button type="button" onclick="openManualAttendanceModal()" class="btn btn-primary" style="padding: 8px 14px; display: inline-flex; align-items: center; gap: 6px; background: #0a3d24; border-color: #0a3d24;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+              Input Absen Manual
+            </button>
             <button onclick="exportToPDF()" class="btn btn-outline" style="padding: 8px 12px; display: inline-flex; align-items: center; gap: 6px;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
               Ekspor PDF
@@ -180,6 +184,7 @@
                 <th>STATUS MASUK</th>
                 <th>CHECK-OUT</th>
                 <th>STATUS AKHIR</th>
+                <th style="text-align: center; width: 120px;">AKSI</th>
               </tr>
             </thead>
             <tbody id="attendanceTableBody">
@@ -423,6 +428,150 @@
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" onclick="closeResetPasswordModal()">Batal</button>
           <button type="submit" class="btn btn-primary">Reset Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: INPUT ABSEN MANUAL (REVISI PROBLEM KARYAWAN) -->
+  <div id="manualAttendanceModal" class="modal" style="display: none;">
+    <div class="modal-content" style="max-width: 520px;">
+      <div class="modal-header">
+        <h3 id="manualAttendanceModalTitle">Input / Sesuaikan Absensi Manual</h3>
+        <button class="close-btn" onclick="closeManualAttendanceModal()">&times;</button>
+      </div>
+      <form id="manualAttendanceForm" onsubmit="handleManualAttendanceSubmit(event)">
+        <p style="font-size: 0.85rem; color: #64748b; margin-bottom: 14px;">
+          Fitur pencatatan absensi langsung oleh Admin untuk karyawan/guru yang mengalami kendala teknis, smartphone bermasalah, atau tugas dinas luar.
+        </p>
+
+        <div id="manualAttFeedback" class="alert" style="display: none; padding: 10px; margin-bottom: 14px; font-size: 0.85rem; border-radius: 6px;"></div>
+
+        <div class="form-group">
+          <label for="manualEmpSelect">Pilih Pegawai / Guru <span style="color: #ef4444;">*</span></label>
+          <select id="manualEmpSelect" class="form-control" required>
+            <option value="">-- Memuat daftar pegawai... --</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="manualAttDate">Tanggal Absensi <span style="color: #ef4444;">*</span></label>
+          <input type="date" id="manualAttDate" class="form-control" required>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-group">
+            <label for="manualCheckInTime">Jam Masuk (Datang)</label>
+            <input type="time" id="manualCheckInTime" step="1" class="form-control" value="07:30:00">
+            <small style="font-size: 0.72rem; color: #64748b;">Maksimal 08:00 WIB untuk tepat waktu</small>
+          </div>
+
+          <div class="form-group">
+            <label for="manualCheckInStatus">Status Masuk</label>
+            <select id="manualCheckInStatus" class="form-control">
+              <option value="AUTO">Otomatis Sesuai Jam</option>
+              <option value="ON_TIME">Tepat Waktu (ON_TIME)</option>
+              <option value="LATE">Terlambat (LATE)</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-group">
+            <label for="manualCheckOutTime">Jam Pulang (Opsional)</label>
+            <input type="time" id="manualCheckOutTime" step="1" class="form-control" placeholder="16:00:00">
+            <small style="font-size: 0.72rem; color: #64748b;">Minimal 16:00 WIB</small>
+          </div>
+
+          <div class="form-group">
+            <label for="manualCheckOutStatus">Status Pulang</label>
+            <select id="manualCheckOutStatus" class="form-control">
+              <option value="AUTO">Otomatis Sesuai Jam</option>
+              <option value="COMPLETED">Selesai (COMPLETED)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="manualReason">Alasan / Catatan Kendala</label>
+          <textarea id="manualReason" class="form-control" rows="2" placeholder="Contoh: Kendala kamera HP saat scan QR di lobi / Tugas dinas luar"></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeManualAttendanceModal()">Batal</button>
+          <button type="submit" id="btnSubmitManualAtt" class="btn btn-primary" style="background: #0a3d24; border-color: #0a3d24;">Simpan Absensi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: INPUT ABSEN MANUAL (REVISI PROBLEM KARYAWAN) -->
+  <div id="manualAttendanceModal" class="modal" style="display: none;">
+    <div class="modal-content" style="max-width: 520px;">
+      <div class="modal-header">
+        <h3 id="manualAttendanceModalTitle">Input / Sesuaikan Absensi Manual</h3>
+        <button class="close-btn" onclick="closeManualAttendanceModal()">&times;</button>
+      </div>
+      <form id="manualAttendanceForm" onsubmit="handleManualAttendanceSubmit(event)">
+        <p style="font-size: 0.85rem; color: #64748b; margin-bottom: 14px;">
+          Fitur pencatatan absensi langsung oleh Admin untuk karyawan/guru yang mengalami kendala teknis, smartphone bermasalah, atau tugas dinas luar.
+        </p>
+
+        <div id="manualAttFeedback" class="alert" style="display: none; padding: 10px; margin-bottom: 14px; font-size: 0.85rem; border-radius: 6px;"></div>
+
+        <div class="form-group">
+          <label for="manualEmpSelect">Pilih Pegawai / Guru <span style="color: #ef4444;">*</span></label>
+          <select id="manualEmpSelect" class="form-control" required>
+            <option value="">-- Memuat daftar pegawai... --</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="manualAttDate">Tanggal Absensi <span style="color: #ef4444;">*</span></label>
+          <input type="date" id="manualAttDate" class="form-control" required>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-group">
+            <label for="manualCheckInTime">Jam Masuk (Datang)</label>
+            <input type="time" id="manualCheckInTime" step="1" class="form-control" value="07:30:00">
+            <small style="font-size: 0.72rem; color: #64748b;">Maksimal 08:00 WIB untuk tepat waktu</small>
+          </div>
+
+          <div class="form-group">
+            <label for="manualCheckInStatus">Status Masuk</label>
+            <select id="manualCheckInStatus" class="form-control">
+              <option value="AUTO">Otomatis Sesuai Jam</option>
+              <option value="ON_TIME">Tepat Waktu (ON_TIME)</option>
+              <option value="LATE">Terlambat (LATE)</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+          <div class="form-group">
+            <label for="manualCheckOutTime">Jam Pulang (Opsional)</label>
+            <input type="time" id="manualCheckOutTime" step="1" class="form-control" placeholder="16:00:00">
+            <small style="font-size: 0.72rem; color: #64748b;">Minimal 16:00 WIB</small>
+          </div>
+
+          <div class="form-group">
+            <label for="manualCheckOutStatus">Status Pulang</label>
+            <select id="manualCheckOutStatus" class="form-control">
+              <option value="AUTO">Otomatis Sesuai Jam</option>
+              <option value="COMPLETED">Selesai (COMPLETED)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="manualReason">Alasan / Catatan Kendala</label>
+          <textarea id="manualReason" class="form-control" rows="2" placeholder="Contoh: Kendala kamera HP saat scan QR di lobi / Tugas dinas luar"></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeManualAttendanceModal()">Batal</button>
+          <button type="submit" id="btnSubmitManualAtt" class="btn btn-primary" style="background: #0a3d24; border-color: #0a3d24;">Simpan Absensi</button>
         </div>
       </form>
     </div>

@@ -404,7 +404,7 @@ async function loadAttendanceTable() {
 
     attendanceTableBody.innerHTML = `
       <tr>
-        <td colspan="9"
+        <td colspan="10"
             style="text-align:center;
                    padding:24px;
                    color:#b91c1c;">
@@ -425,7 +425,7 @@ async function loadAttendanceTable() {
 
     attendanceTableBody.innerHTML = `
       <tr>
-        <td colspan="9"
+        <td colspan="10"
             style="text-align:center;
                    padding:24px;
                    color:#b91c1c;">
@@ -476,7 +476,7 @@ async function loadAttendanceTable() {
 
   attendanceTableBody.innerHTML = `
     <tr>
-      <td colspan="9"
+      <td colspan="10"
           style="text-align:center;
                  color:#94a3b8;
                  padding:24px;">
@@ -540,7 +540,7 @@ async function loadAttendanceTable() {
 
     attendanceTableBody.innerHTML = `
       <tr>
-        <td colspan="9"
+        <td colspan="10"
             style="text-align:center;
                    color:#ef4444;
                    padding:24px;">
@@ -563,7 +563,7 @@ function renderAttendanceTable(list) {
 
     attendanceTableBody.innerHTML = `
       <tr>
-        <td colspan="9"
+        <td colspan="10"
             style="text-align:center;
                    color:#94a3b8;
                    padding:28px;">
@@ -760,6 +760,17 @@ function renderAttendanceTable(list) {
           <!-- STATUS AKHIR -->
           <td>
             ${finalStatus}
+          </td>
+
+          <!-- AKSI -->
+          <td style="text-align: center;">
+            <button type="button"
+                    class="btn btn-sm btn-outline"
+                    style="padding: 4px 8px; font-size: 0.72rem; border-color: #0a3d24; color: #0a3d24; font-weight: 600;"
+                    onclick="openManualAttendanceModal('${item.employee_id}', '${escapeHtml(String(item.name || ''))}', '${item.attendance_date}', '${item.check_in_time || ''}', '${item.check_out_time || ''}')"
+                    title="Input / sesuaikan absensi manual">
+              Edit / Input
+            </button>
           </td>
 
         </tr>
@@ -3097,3 +3108,151 @@ document
 // =========================================================
 
 checkAdminAuth();   
+
+// =========================================================
+// 26. FITUR INPUT ABSENSI MANUAL OLEH ADMIN (REVISI)
+// =========================================================
+
+let cachedEmployeeList = [];
+
+async function populateManualEmployeeDropdown(selectedId = null) {
+  const select = document.getElementById('manualEmpSelect');
+  if (!select) return;
+
+  try {
+    if (!cachedEmployeeList.length) {
+      const res = await fetch('/api/admin/employees?limit=200&status=ACTIVE');
+      const data = await res.json();
+      if (data.success && Array.isArray(data.data)) {
+        cachedEmployeeList = data.data;
+      }
+    }
+
+    select.innerHTML = '<option value="">-- Pilih Pegawai / Guru --</option>' +
+      cachedEmployeeList.map(e => `
+        <option value="${e.id}" ${selectedId && String(selectedId) === String(e.id) ? 'selected' : ''}>
+          ${escapeHtml(e.name)} (${escapeHtml(e.employee_number)}) - ${escapeHtml(e.position || e.department_name || 'Pegawai')}
+        </option>
+      `).join('');
+  } catch (err) {
+    console.error('Gagal memuat daftar pegawai untuk modal manual:', err);
+  }
+}
+
+function openManualAttendanceModal(employeeId = null, employeeName = '', date = null, checkInTime = '', checkOutTime = '') {
+  const modal = document.getElementById('manualAttendanceModal');
+  const feedback = document.getElementById('manualAttFeedback');
+  const title = document.getElementById('manualAttendanceModalTitle');
+  const dateInput = document.getElementById('manualAttDate');
+  const inTimeInput = document.getElementById('manualCheckInTime');
+  const inStatusSelect = document.getElementById('manualCheckInStatus');
+  const outTimeInput = document.getElementById('manualCheckOutTime');
+  const outStatusSelect = document.getElementById('manualCheckOutStatus');
+  const reasonInput = document.getElementById('manualReason');
+
+  if (feedback) {
+    feedback.style.display = 'none';
+    feedback.textContent = '';
+  }
+
+  const todayStr = new Date().toISOString().split('T')[0];
+  dateInput.value = date || (typeof filterEndDate !== 'undefined' && filterEndDate?.value ? filterEndDate.value : todayStr);
+
+  inTimeInput.value = checkInTime || '07:30:00';
+  outTimeInput.value = checkOutTime || '';
+  inStatusSelect.value = 'AUTO';
+  outStatusSelect.value = 'AUTO';
+  reasonInput.value = '';
+
+  if (employeeId) {
+    title.textContent = `Sesuaikan Absensi: ${employeeName || 'Pegawai'}`;
+  } else {
+    title.textContent = 'Input Absensi Manual Baru';
+  }
+
+  populateManualEmployeeDropdown(employeeId);
+  modal.style.display = 'flex';
+}
+
+function closeManualAttendanceModal() {
+  const modal = document.getElementById('manualAttendanceModal');
+  if (modal) modal.style.display = 'none';
+}
+
+async function handleManualAttendanceSubmit(event) {
+  event.preventDefault();
+
+  const submitBtn = document.getElementById('btnSubmitManualAtt');
+  const employeeId = document.getElementById('manualEmpSelect').value;
+  const attendanceDate = document.getElementById('manualAttDate').value;
+  const checkInTime = document.getElementById('manualCheckInTime').value;
+  const checkInStatus = document.getElementById('manualCheckInStatus').value;
+  const checkOutTime = document.getElementById('manualCheckOutTime').value;
+  const checkOutStatus = document.getElementById('manualCheckOutStatus').value;
+  const reason = document.getElementById('manualReason').value;
+
+  if (!employeeId) {
+    showManualFeedback('Pilih pegawai terlebih dahulu.', 'danger');
+    return;
+  }
+  if (!attendanceDate) {
+    showManualFeedback('Tanggal absensi wajib diisi.', 'danger');
+    return;
+  }
+  if (!checkInTime && !checkOutTime) {
+    showManualFeedback('Minimal jam masuk atau jam pulang wajib diisi.', 'danger');
+    return;
+  }
+
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Menyimpan...';
+  }
+
+  try {
+    const res = await fetch('/api/admin/attendance/manual', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        employee_id: parseInt(employeeId, 10),
+        attendance_date: attendanceDate,
+        check_in_time: checkInTime || null,
+        check_in_status: checkInStatus,
+        check_out_time: checkOutTime || null,
+        check_out_status: checkOutStatus,
+        reason: reason || 'Input manual oleh Admin'
+      })
+    });
+
+    const data = await res.json();
+
+    if (!res.ok || !data.success) {
+      throw new Error(data.message || 'Gagal menyimpan absensi manual.');
+    }
+
+    alert(data.message || 'Absensi manual berhasil disimpan.');
+    closeManualAttendanceModal();
+
+    // Refresh data absensi dan metrik
+    if (typeof loadDashboardMetrics === 'function') loadDashboardMetrics();
+    if (typeof loadAttendanceTable === 'function') loadAttendanceTable();
+  } catch (err) {
+    showManualFeedback(err.message, 'danger');
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Simpan Absensi';
+    }
+  }
+}
+
+function showManualFeedback(msg, type = 'danger') {
+  const feedback = document.getElementById('manualAttFeedback');
+  if (!feedback) return;
+  feedback.style.display = 'block';
+  feedback.className = type === 'danger' ? 'alert alert-danger' : 'alert alert-success';
+  feedback.style.background = type === 'danger' ? '#fee2e2' : '#dcfce7';
+  feedback.style.color = type === 'danger' ? '#b91c1c' : '#15803d';
+  feedback.style.border = type === 'danger' ? '1px solid #f87171' : '1px solid #86efac';
+  feedback.textContent = msg;
+}

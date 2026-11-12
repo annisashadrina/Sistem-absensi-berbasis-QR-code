@@ -289,3 +289,36 @@ Semua akun di bawah ini telah disemai (*seeded*) dengan kata sandi default: **`p
 ## 📄 Lisensi & Hak Cipta
 Dikembangkan untuk kebutuhan **Sistem Presensi Digital - SMP Al Falah Assalam Tropodo**.  
 Lisensi: ISC License.
+
+## Menjalankan dengan Docker Desktop di Windows
+
+Docker menggunakan database PGlite terpisah dari folder `data` di Windows. Data database dan lampiran disimpan dalam Docker volume `absensi_data` dan `absensi_uploads`; data lokal yang sudah ada tidak otomatis dipindahkan. Migrasi dan data demo dijalankan otomatis saat container dimulai, dan data yang sudah ada tidak dihapus.
+
+1. Instal dan jalankan Docker Desktop dengan Linux containers dan tunggu hingga statusnya **Engine running**. Jalankan PowerShell di folder proyek ini.
+2. Jika `.env` belum ada, buat dengan `Copy-Item .env.example .env`. Untuk penggunaan HTTP lokal, gunakan `NODE_ENV=development` dan biarkan `DATABASE_URL` kosong. `PORT=1116` menentukan port di Windows.
+3. Jalankan:
+   ```powershell
+   docker compose up -d --build
+   docker compose logs -f absensi
+   ```
+   Setelah server siap, buka http://localhost:1116. Hentikan tampilan log dengan Ctrl+C; container tetap berjalan. Akun demo awal: `admin@company.com` / `password123`.
+4. Untuk menghentikan atau menjalankan kembali:
+   ```powershell
+   docker compose down
+   docker compose up -d
+   ```
+   Jangan gunakan `docker compose down -v` kecuali memang ingin menghapus seluruh database dan lampiran dalam volume Docker.
+
+**Akses dari HP:** `localhost` di HP menunjuk ke HP itu sendiri. Atur `APP_URL` di `.env` ke alamat yang dapat dijangkau HP, misalnya `http://192.168.1.10:1116`, sesuai alamat IPv4 komputer (`ipconfig`) dan port yang dipakai. HP dan komputer harus berada di jaringan yang sama, dan firewall Windows harus mengizinkan koneksi masuk pada port tersebut. Setelah mengubah `.env`, jalankan `docker compose up -d --force-recreate`. Kamera di browser HP umumnya memerlukan HTTPS; URL HTTPS yang dapat diakses HP diperlukan untuk web scanner. Kamera bawaan HP dapat digunakan untuk membuka tautan QR yang dapat dijangkau.
+
+Konfigurasi ini ditujukan untuk pengembangan lokal: akun demo memakai kata sandi bawaan. Untuk penggunaan nyata, siapkan HTTPS dan kredensial yang aman. `NODE_ENV=production` mengaktifkan cookie Secure, sehingga login memerlukan HTTPS. Jika memakai PostgreSQL eksternal melalui `DATABASE_URL`, database tersebut harus dapat dijangkau dari container; `localhost` di dalam container bukan komputer Windows.
+
+Jika build gagal dengan `additional privileges requested: pass "--allow=fs.read=Dockerfile"`, gunakan build langsung sebagai alternatif Compose Bake:
+
+```powershell
+docker build -t ium-absensi .
+docker compose up -d --no-build
+docker compose logs -f absensi
+```
+
+Jalankan kembali `docker build -t ium-absensi .` diikuti `docker compose up -d --no-build` setelah mengubah kode. Jika port 1116 sudah digunakan aplikasi lain, hentikan aplikasi tersebut atau ubah `PORT` dan `APP_URL` di `.env` sebelum menjalankan ulang Compose.

@@ -394,3 +394,98 @@ body.display-screen {
 .ticker-item strong {
   color: #e2e8f0;
 }
+
+/* Display keeps a high-contrast QR while reducing decoration. */
+.display-header { background: #103d27; border-bottom: 1px solid rgba(255,255,255,.16); }
+.brand-logo-circle { background: transparent; box-shadow: none; }
+.clock-panel { background: rgba(0,0,0,.16); }
+
+/* Display accents stay visible from a distance. */
+.display-header { border-bottom: 2px solid #a9d56c; }
+.qr-monitor-card { box-shadow: 0 0 0 5px rgba(181, 225, 124, .18), 0 18px 45px rgba(0, 0, 0, .22); }
+.live-badge { color: #d0f29b; border-color: rgba(190, 232, 132, .4); background: rgba(147, 196, 93, .18); }
+
+/* Responsive display layout: the QR remains the focal point. */
+body.display-screen { min-height: 100vh; height: auto; overflow: auto; background: #0a2c1c; }
+.display-header { gap: 20px; padding: 16px clamp(20px, 3vw, 44px); background: #10452d; }
+.brand-logo-circle { width: 48px; height: 48px; flex: 0 0 48px; }
+.clock-panel { padding: 9px 16px; gap: 16px; background: #0c3825; }
+.digital-time { font-size: clamp(1.5rem, 2.6vw, 2.2rem); text-shadow: none; }
+.digital-date { font-size: .8rem; }
+.display-main { flex: 1; height: auto; min-height: 0; width: 100%; max-width: 1800px; margin: 0 auto; grid-template-columns: minmax(230px, 1fr) minmax(280px, 1.05fr) minmax(230px, 1fr); gap: clamp(14px, 2vw, 26px); padding: 24px clamp(20px, 3vw, 44px); align-items: stretch; }
+.side-card { min-width: 0; background: #103c29; border-color: #315d42; box-shadow: none; backdrop-filter: none; }
+.card-header { gap: 10px; padding: 16px; background: #164b32; }
+.card-title { font-size: clamp(.88rem, 1.1vw, 1.05rem); }
+.card-body { gap: 8px; }
+.leader-item, .feed-item { min-width: 0; background: #1b4a32; }
+.leader-info, .feed-meta { min-width: 0; }
+.leader-name, .feed-name { overflow-wrap: anywhere; }
+.leader-dept, .feed-sub { color: #bdd2c1; }
+.leader-time { color: #c0e987; white-space: nowrap; }
+.center-stage { min-width: 0; justify-content: flex-start; }
+.qr-monitor-card { max-width: 440px; padding: 22px; border: 0; border-radius: 18px; box-shadow: 0 0 0 4px #a9d56c; }
+.qr-frame-box { width: min(100%, 280px, 34vh); height: auto; aspect-ratio: 1; border: 0; box-shadow: none; }
+.qr-type-badge { margin-bottom: 10px; text-align: center; letter-spacing: .025em; }
+.timer-container { margin-top: 12px; }
+.progress-fill { background: #68ad58; }
+.qr-instructions { margin-top: 10px; }
+.display-footer { flex-wrap: wrap; gap: 12px; padding: 12px clamp(20px, 3vw, 44px); background: #082719; }
+.ticker-content { flex-wrap: wrap; gap: 8px 24px; }
+@media (max-width: 1050px) {
+  .display-main { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .center-stage { grid-column: 1 / -1; grid-row: 1; }
+  .qr-frame-box { width: min(280px, 65vw); }
+}
+@media (max-width: 600px) {
+  .display-header { align-items: flex-start; flex-direction: column; }
+  .brand-wrapper { min-width: 0; }
+  .brand-title { font-size: .95rem !important; }
+  .clock-panel { width: 100%; justify-content: space-between; }
+  .display-main { grid-template-columns: 1fr; padding: 20px 14px; }
+  .center-stage { grid-column: 1; }
+  .qr-monitor-card { max-width: 100%; }
+  .qr-frame-box { width: min(280px, 75vw); }
+  .side-card { min-height: 200px; }
+}
+
+/* Display refresh */
+body.display-screen { background: #edf3e8; color: #173d29; }
+.display-header { background: #103f2b; border: 0; padding-top: 20px; padding-bottom: 20px; }
+.brand-logo-circle { width: 52px; height: 52px; flex-basis: 52px; }
+.clock-panel { border: 1px solid rgba(202, 237, 190, .2); background: #174d34; }
+.digital-date { color: #cde1cf; }
+.display-main { max-width: 1680px; gap: 20px; padding-top: 30px; padding-bottom: 30px; align-items: start; }
+.side-card { background: #fff; border: 1px solid #d8e6d3; border-radius: 16px; color: #183e2a; }
+.card-header { min-height: 72px; background: #fff; border-bottom: 1px solid #e6eee3; padding: 18px 20px; }
+.card-header .badge { white-space: nowrap; font-size: .7rem; }
+.card-title { color: #153f29; }
+.card-body { padding: 16px; gap: 8px; overflow: visible; }
+.leader-item, .feed-item { background: #f3f7f0; border: 1px solid #e8f0e3; border-radius: 10px; padding: 12px; }
+.leader-item.rank-1 { background: #e4f2ce; border-color: #c9e2ad; }
+.rank-badge { flex: 0 0 32px; background: #deead9; color: #315a3b; box-shadow: none; }
+.rank-1 .rank-badge { background: #badf83; color: #173d29; box-shadow: none; }
+.rank-2 .rank-badge, .rank-3 .rank-badge { background: #deead9; color: #315a3b; }
+.leader-name, .feed-name { color: #183e2a; }
+.leader-dept, .feed-sub { color: #617b67; }
+.leader-time { color: #247947 !important; }
+.feed-item { gap: 8px; border-left: 3px solid #78b75e; }
+.feed-item.late { border-left-color: #d79b31; }
+.feed-item.checkout { border-left-color: #639cbb; }
+.feed-item .badge { flex: 0 0 auto; white-space: nowrap; font-size: .7rem; padding: 5px 8px; }
+.center-stage { align-self: start; }
+.qr-monitor-card { max-width: 440px; padding: 28px; border-radius: 16px; background: #164e32; color: #fff; box-shadow: none; }
+.qr-card-heading { width: 100%; text-align: center; margin-bottom: 20px; }
+.qr-card-kicker { color: #c5e89b; font-size: .68rem; font-weight: 800; letter-spacing: .13em; }
+.qr-card-heading h2 { color: #fff; margin: 7px 0 3px; font-size: 1.35rem; letter-spacing: -.02em; }
+.qr-card-heading p { color: #c3dfc8; font-size: .8rem; }
+.qr-frame-box { width: min(100%, 290px, 34vh); padding: 10px; border-radius: 12px; background: #fff; }
+.timer-container { max-width: 290px; margin-top: 20px; }
+.progress-track { height: 5px; background: #3b7051; }
+.progress-fill { background: #c1e783; }
+.timer-label { color: #e4f3dd; font-weight: 600; }
+.qr-instructions { color: #bdd9c2; font-size: .76rem; }
+.display-footer { background: #e0eadb; color: #47644e; border-color: #d4e3cf; }
+.ticker-item strong { color: #16482d; }
+.display-footer a { color: #215b38 !important; }
+@media (max-width: 1050px) { .qr-frame-box { width: min(290px, 65vw); } .side-card { align-self: stretch; } }
+@media (max-width: 600px) { .display-main { gap: 16px; } .qr-monitor-card { padding: 24px; } .qr-frame-box { width: min(290px, 75vw); } .side-card { min-height: 0; } .card-header { min-height: 60px; } }

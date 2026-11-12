@@ -98,39 +98,43 @@
           return;
         }
 
-        // 2. Tentukan apakah check-in atau check-out berdasarkan jam server
-        // Default coba check-in; jika ditolak karena sudah check-in dan >= 16:00, coba check-out
-        let attRes = await fetch('/api/attendance/check-in', {
+        // 2. Kirim ke Endpoint Terpadu (/api/attendance/scan)
+        const attRes = await fetch('/api/attendance/scan', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ token })
         });
 
-        let attData = await attRes.json();
-
-        // Jika error karena tipe token adalah CHECK_OUT, kirim ke check-out
-        if (!attData.success && attData.message && attData.message.includes('Absen Pulang')) {
-          attRes = await fetch('/api/attendance/check-out', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ token })
-          });
-          attData = await attRes.json();
-        }
+        const attData = await attRes.json();
 
         if (attData.success) {
-          const att = attData.attendance;
+          const att = attData.attendance || {};
           const isCheckout = Boolean(att.check_out_time);
-          const time = isCheckout ? att.check_out_time : att.check_in_time;
-          const isLate = att.status === 'LATE';
+          const time = isCheckout ? att.check_out_time : (att.check_in_time || '--:--');
+          const isLate = att.status === 'LATE' || att.is_late;
+
+          let title = isCheckout ? 'ABSENSI PULANG BERHASIL' : 'ABSENSI MASUK BERHASIL';
+          let statusText = isCheckout ? '✓ PULANG TERCATAT' : (isLate ? '⚠ TERLAMBAT' : '✓ TEPAT WAKTU');
+          let statusClass = isCheckout ? 'status-on-time' : (isLate ? 'status-late' : 'status-on-time');
+          let iconText = isLate ? '⚠' : '✓';
+
+          if (attData.already_checked_in) {
+            title = 'SUDAH ABSEN MASUK';
+            statusText = '✓ SUDAH MASUK';
+            statusClass = 'status-on-time';
+          } else if (attData.already_completed) {
+            title = 'ABSENSI SUDAH LENGKAP';
+            statusText = '✓ SELESAI HARI INI';
+            statusClass = 'status-on-time';
+          }
 
           renderSuccess({
-            title: isCheckout ? 'ABSENSI PULANG BERHASIL' : 'ABSENSI MASUK BERHASIL',
+            title,
             name: att.employee_name || user.name,
             time: time,
-            statusText: isCheckout ? '✓ PULANG TERCATAT' : (isLate ? '⚠ TERLAMBAT' : '✓ TEPAT WAKTU'),
-            statusClass: isCheckout ? 'status-on-time' : (isLate ? 'status-late' : 'status-on-time'),
-            iconText: isLate ? '⚠' : '✓',
+            statusText,
+            statusClass,
+            iconText,
             message: attData.message
           });
         } else {

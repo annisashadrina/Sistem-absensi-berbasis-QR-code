@@ -117,3 +117,23 @@ body.login-page {
   border-color: #86EFAC;
   color: #15803D;
 }
+
+/* Clean, quiet login surface */
+body.login-page { background: #f7f8f4; }
+.login-card { background: #fff; border: 1px solid #e0e9df; border-radius: 16px; box-shadow: 0 12px 45px rgba(25, 65, 39, .06); padding: 36px; }
+.login-brand-header { text-align: left; margin-bottom: 30px; }
+.login-logo-circle { margin: 0 0 20px; width: 48px; height: 48px; background: none; box-shadow: none; }
+.login-title { font-size: 1.5rem; letter-spacing: -.035em; }
+.login-subtitle { color: #728177; }
+.form-input { background: #fff; border: 1px solid #d9e3da; }
+.quick-accounts-box { background: #f7f9f6; border: 1px solid #e5ece4; }
+.quick-accounts-title { text-transform: none; letter-spacing: 0; }
+.quick-account-btn { border-color: #e1eae0; }
+
+/* Green backdrop gives the form a clear focal point. */
+body.login-page { background: #123e2a; }
+.login-card { border: 0; border-top: 6px solid #b8df77; box-shadow: 0 22px 65px rgba(0, 20, 8, .24); }
+.login-logo-circle { box-shadow: 0 0 0 5px #e6f2da; }
+.login-title { color: #103f29; }
+.quick-accounts-box { background: #f0f6e9; border-color: #dcebd1; }
+.quick-account-btn:hover { background: #dcedc8; border-color: #a0c78c; }

@@ -12,10 +12,8 @@ let currentQrToken = null;
 const liveDigitalClock = document.getElementById('liveDigitalClock');
 const liveDisplayDate = document.getElementById('liveDisplayDate');
 const qrImage = document.getElementById('qrImage');
-const qrTypeBadge = document.getElementById('qrTypeBadge');
 const progressFill = document.getElementById('progressFill');
 const timerCountdown = document.getElementById('timerCountdown');
-const tokenShortId = document.getElementById('tokenShortId');
 const leaderboardList = document.getElementById('leaderboardList');
 const liveFeedList = document.getElementById('liveFeedList');
 
@@ -40,16 +38,7 @@ async function fetchDisplayData() {
       if (currentQrToken !== data.qr.token) {
         currentQrToken = data.qr.token;
         qrImage.src = data.qr.qrDataUrl;
-        tokenShortId.textContent = data.qr.token.substring(0, 8) + '...';
 
-        // Update badge tipe QR
-        if (data.qr.type === 'CHECK_IN') {
-          qrTypeBadge.className = 'qr-type-badge qr-type-in';
-          qrTypeBadge.textContent = 'ABSENSI MASUK (00:00 - 15:59)';
-        } else {
-          qrTypeBadge.className = 'qr-type-badge qr-type-out';
-          qrTypeBadge.textContent = 'ABSENSI PULANG (MULAI 16:00)';
-        }
       }
     }
 

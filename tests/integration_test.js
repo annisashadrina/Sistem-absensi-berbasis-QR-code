@@ -819,6 +819,119 @@ async function runTests() {
       );
     });
 
+        // ===== REVISI 1 & 2: SCAN TERPADU & FEEDBACK SEMANGAT =====
+    await test("Revisi 1 & 2: Scan terpadu (/api/attendance/scan) dan feedback semangat", async () => {
+      // Dapatkan token QR aktif
+      const qrRes = await fetch(`${BASE_URL}/api/qr/current`);
+      const qrBody = await readJson(qrRes);
+      assert(qrBody.success && qrBody.data?.token, "Token QR harus tersedia");
+
+      const res = await fetch(`${BASE_URL}/api/attendance/scan`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: cookieBudi,
+        },
+        body: JSON.stringify({ token: qrBody.data.token }),
+      });
+      const body = await readJson(res);
+      assert(res.ok, "Respons scan terpadu harus HTTP 200");
+      assert(body.success === true, "Absensi scan terpadu harus berhasil");
+      assert(
+        typeof body.message === "string" && body.message.length > 0,
+        "Pesan feedback motivasi/semangat harus ada",
+      );
+    });
+
+    // ===== REVISI 3: FITUR ADMIN INPUT ABSENSI MANUAL =====
+    await test("Revisi 3: Admin dapat input dan sesuaikan absensi manual", async () => {
+      // 1. Karyawan biasa dilarang (403)
+      const forbiddenRes = await fetch(`${BASE_URL}/api/admin/attendance/manual`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: cookieBudi,
+        },
+        body: JSON.stringify({
+          employee_id: testEmployeeId,
+          attendance_date: "2026-11-01",
+          check_in_time: "07:35:00",
+        }),
+      });
+      assert(
+        forbiddenRes.status === 403,
+        `Karyawan biasa harus ditolak (403), dapat ${forbiddenRes.status}`,
+      );
+
+      // 2. Admin validasi field wajib (400 jika tanpa tanggal)
+      const badRes = await fetch(`${BASE_URL}/api/admin/attendance/manual`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: cookieAdmin,
+        },
+        body: JSON.stringify({
+          employee_id: testEmployeeId,
+        }),
+      });
+      assert(
+        badRes.status === 400,
+        `Tanpa tanggal harus ditolak (400), dapat ${badRes.status}`,
+      );
+
+      // 3. Admin sukses membuat absensi manual baru
+      const createRes = await fetch(`${BASE_URL}/api/admin/attendance/manual`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: cookieAdmin,
+        },
+        body: JSON.stringify({
+          employee_id: testEmployeeId,
+          attendance_date: "2026-11-01",
+          check_in_time: "07:40:00",
+          check_in_status: "ON_TIME",
+          check_out_time: "16:10:00",
+          check_out_status: "COMPLETED",
+          reason: "Kamera HP bermasalah saat scan di lobi",
+        }),
+      });
+      const createBody = await readJson(createRes);
+      assert(createRes.status === 200, `Input manual harus 200, dapat ${createRes.status}`);
+      assert(createBody.success === true, "Absensi manual harus berhasil dibuat");
+      assert(
+        createBody.attendance.check_in_status === "ON_TIME",
+        "Status check-in harus ON_TIME",
+      );
+
+      // 4. Admin dapat memperbarui absensi manual (UPSERT update)
+      const updateRes = await fetch(`${BASE_URL}/api/admin/attendance/manual`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: cookieAdmin,
+        },
+        body: JSON.stringify({
+          employee_id: testEmployeeId,
+          attendance_date: "2026-11-01",
+          check_in_time: "08:15:00",
+          check_in_status: "LATE",
+          reason: "Revisi keterlambatan",
+        }),
+      });
+      const updateBody = await readJson(updateRes);
+      assert(updateRes.status === 200, "Update manual harus 200");
+      assert(
+        updateBody.attendance.check_in_status === "LATE",
+        "Status check-in harus terupdate menjadi LATE",
+      );
+
+      // Bersihkan data absensi uji manual
+      await db.query("DELETE FROM attendance WHERE employee_id = $1 AND attendance_date = '2026-11-01'", [
+        testEmployeeId,
+      ]);
+    });
+
     await cleanupLeaveTests();
     // ===== AUTO-PURGE TOKEN QR =====
     await test("Purge: token QR lama dihapus, token baru dipertahankan", async () => {

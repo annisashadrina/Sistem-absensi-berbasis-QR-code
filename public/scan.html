@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Web Scanner Absensi - Karyawan</title>
   <link rel="icon" type="image/png" href="/assets/icon-192x192.png">
   <link rel="stylesheet" href="/css/common.css">
@@ -31,7 +31,7 @@
           <polyline points="12 19 5 12 12 5"></polyline>
         </svg>
       </a>
-      <h1 style="font-size: 1.1rem; font-weight: 700; color: #ffffff; margin: 0;">Web QR Scanner</h1>
+      <h1 style="font-size: 1.1rem; font-weight: 700; color: #ffffff; margin: 0;">Absensi QR</h1>
     </div>
     <div style="font-size: 0.8rem; color: #9fe1b8; display: flex; align-items: center; gap: 6px;">
       <img src="/assets/icon-192x192.png" alt="Logo SMP Al Falah Assalam" style="width: 20px; height: 20px; border-radius: 50%; object-fit: cover;">
@@ -81,16 +81,26 @@
     <section id="scannerView" class="employee-view active">
       <div class="scanner-viewport-wrapper">
 
-        <!-- Mode Absensi: Masuk vs Pulang -->
-        <div class="scan-mode-tabs">
-          <button id="btnModeCheckIn" class="mode-tab-btn active" onclick="setScanMode('CHECK_IN')" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
-            Absen Masuk
-          </button>
-          <button id="btnModeCheckOut" class="mode-tab-btn" onclick="setScanMode('CHECK_OUT')" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-            Absen Pulang
-          </button>
+        <!-- Status Absensi Hari Ini & Indikator Sesi Otomatis -->
+        <div class="attendance-summary-card">
+          <div class="attendance-session-header">
+            <span id="sessionClock" class="session-clock font-mono">--:--:-- WIB</span>
+          </div>
+
+          <div class="today-status-grid">
+            <div class="today-status-item">
+              <span class="status-label">Absen Masuk</span>
+              <span id="todayInStatus" class="status-val not-yet">Belum Absen</span>
+            </div>
+            <div class="today-status-item">
+              <span class="status-label">Absen Pulang</span>
+              <span id="todayOutStatus" class="status-val not-yet">Belum Absen (Buka 16:00)</span>
+            </div>
+          </div>
+
+          <div id="todayMotivationBanner" class="today-motivation-banner">
+            Arahkan kamera ke monitor untuk melakukan absensi otomatis.
+          </div>
         </div>
 
         <!-- Camera Video Box -->
@@ -108,7 +118,7 @@
         </div>
 
         <!-- Tombol Kontrol Kamera -->
-        <div style="display:flex; gap:12px; margin-top:14px; justify-content: center;">
+        <div class="camera-controls">
           <button id="btnStartCamera" class="btn btn-outline" style="color:#ffffff; border-color:rgba(255,255,255,0.3); font-size:0.85rem; padding:8px 16px; display: inline-flex; align-items: center; gap: 6px;">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
             Buka Kamera
@@ -119,22 +129,6 @@
           </button>
         </div>
 
-        <!-- Input Manual Token (Simulasi Scan) -->
-        <div class="manual-input-box">
-          <h5 style="display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 0.85rem; font-weight: 700;">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2" ry="2"></rect><line x1="6" y1="8" x2="6.01" y2="8"></line><line x1="10" y1="8" x2="10.01" y2="8"></line><line x1="14" y1="8" x2="14.01" y2="8"></line><line x1="18" y1="8" x2="18.01" y2="8"></line><line x1="8" y1="12" x2="16" y2="12"></line><line x1="6" y1="16" x2="6.01" y2="16"></line><line x1="18" y1="16" x2="18.01" y2="16"></line></svg>
-            Uji Token Manual (Simulasi Scan)
-          </h5>
-          <div class="manual-input-flex">
-            <input type="text" id="manualTokenInput" placeholder="Tempel token QR di sini...">
-            <button id="btnSubmitManualToken" class="btn btn-accent" style="padding:8px 14px; font-size:0.85rem;">
-              Absen
-            </button>
-          </div>
-          <div style="font-size:0.72rem; color:#94a3b8; margin-top:6px;">
-            *Tips: Salin token dari layar monitor atau gunakan kamera.
-          </div>
-        </div>
 
       </div>
     </section>

@@ -4,7 +4,6 @@
  */
 
 let currentUser = null;
-let currentMode = 'CHECK_IN';
 let videoStream = null;
 let facingMode = 'environment'; // kamera belakang
 let isScanning = false;
@@ -18,16 +17,17 @@ const userSub = document.getElementById('userSub');
 const sessionAction = document.getElementById('sessionAction');
 const loginWarningAlert = document.getElementById('loginWarningAlert');
 
-const btnModeCheckIn = document.getElementById('btnModeCheckIn');
-const btnModeCheckOut = document.getElementById('btnModeCheckOut');
+// Elemen Status Sesi & Kehadiran Hari Ini
+const sessionClock = document.getElementById('sessionClock');
+const todayInStatus = document.getElementById('todayInStatus');
+const todayOutStatus = document.getElementById('todayOutStatus');
+const todayMotivationBanner = document.getElementById('todayMotivationBanner');
 const cameraVideo = document.getElementById('cameraVideo');
 const cameraCanvas = document.getElementById('cameraCanvas');
 const cameraStatusText = document.getElementById('cameraStatusText');
 const btnStartCamera = document.getElementById('btnStartCamera');
 const btnSwitchCamera = document.getElementById('btnSwitchCamera');
 
-const manualTokenInput = document.getElementById('manualTokenInput');
-const btnSubmitManualToken = document.getElementById('btnSubmitManualToken');
 
 const resultModal = document.getElementById('resultModal');
 const resultCard = document.getElementById('resultCard');
@@ -63,6 +63,7 @@ async function checkAuthSession() {
         </button>
       `;
       loginWarningAlert.style.display = 'none';
+      await loadTodayStatus();
     } else {
       currentUser = null;
       userAvatar.textContent = '?';
@@ -80,16 +81,76 @@ async function checkAuthSession() {
   }
 }
 
-// 2. Set Mode Absensi (Masuk vs Pulang)
-function setScanMode(mode) {
-  currentMode = mode;
-  if (mode === 'CHECK_IN') {
-    btnModeCheckIn.classList.add('active');
-    btnModeCheckOut.classList.remove('active');
-  } else {
-    btnModeCheckOut.classList.add('active');
-    btnModeCheckIn.classList.remove('active');
+// 2. Pemantau Jam & Sesi Absensi Otomatis
+function updateSessionHeader() {
+  const now = new Date();
+  const h = String(now.getHours()).padStart(2, '0');
+  const m = String(now.getMinutes()).padStart(2, '0');
+  const s = String(now.getSeconds()).padStart(2, '0');
+  const timeStr = `${h}:${m}:${s}`;
+
+  if (sessionClock) {
+    sessionClock.textContent = `${timeStr} WIB`;
   }
+
+
+}
+setInterval(updateSessionHeader, 1000);
+updateSessionHeader();
+
+// Memuat data kehadiran karyawan hari ini untuk feedback visual
+async function loadTodayStatus() {
+  if (!currentUser) return;
+  try {
+    const res = await fetch('/api/attendance/today');
+    const data = await res.json();
+    if (data.success && data.data) {
+      const att = data.data;
+      if (att.check_in_time) {
+        const inTime = att.check_in_time.substring(0, 5);
+        const isOnTime = att.check_in_status === 'ON_TIME';
+        todayInStatus.className = isOnTime ? 'status-val done-green' : 'status-val done-late';
+        todayInStatus.textContent = `${inTime} (${isOnTime ? 'Tepat Waktu' : 'Terlambat'})`;
+      } else {
+        todayInStatus.className = 'status-val not-yet';
+        todayInStatus.textContent = 'Belum Absen';
+      }
+
+      if (att.check_out_time) {
+        const outTime = att.check_out_time.substring(0, 5);
+        todayOutStatus.className = 'status-val done-green';
+        todayOutStatus.textContent = `${outTime} (Selesai)`;
+      } else {
+        todayOutStatus.className = 'status-val not-yet';
+        todayOutStatus.textContent = 'Belum Absen (Buka 16:00)';
+      }
+
+      // Kalimat penyemangat / status hari ini
+      if (att.check_out_time) {
+        todayMotivationBanner.textContent = '✓ Seluruh absensi hari ini telah lengkap. Terima kasih dan selamat beristirahat! 🏡';
+      } else if (att.check_in_time) {
+        const nowHour = new Date().getHours();
+        if (nowHour >= 16) {
+          todayMotivationBanner.textContent = 'Sesi absen pulang telah dibuka. Arahkan kamera ke monitor untuk absen pulang.';
+        } else {
+          todayMotivationBanner.textContent = '✓ Anda sudah berhasil absen masuk. Semangat bekerja dan semoga hari Anda produktif! 🌟💼';
+        }
+      } else {
+        todayMotivationBanner.textContent = 'Anda belum absen masuk hari ini. Arahkan kamera ke monitor untuk melakukan absensi otomatis.';
+      }
+    } else {
+      todayInStatus.className = 'status-val not-yet';
+      todayInStatus.textContent = 'Belum Absen';
+      todayOutStatus.className = 'status-val not-yet';
+      todayOutStatus.textContent = 'Belum Absen (Buka 16:00)';
+      todayMotivationBanner.textContent = 'Anda belum absen masuk hari ini. Arahkan kamera ke monitor untuk melakukan absensi otomatis.';
+    }
+  } catch (err) {
+    console.error('Error loading today attendance status:', err);
+  }
+}
+function setScanMode(mode) {
+  // Kompatibilitas mundur jika dipanggil
 }
 
 // 3. Manajemen Kamera Browser
@@ -184,7 +245,7 @@ function handleDetectedPayload(scannedString) {
   submitAttendance(token);
 }
 
-// 5. Eksekusi Pengiriman Absensi (Bab 9, 15, 27, 28)
+// 5. Eksekusi Pengiriman Absensi Otomatis (Unified Scan)
 async function submitAttendance(token) {
   if (isProcessing) return;
   isProcessing = true;
@@ -205,10 +266,9 @@ async function submitAttendance(token) {
 
   cameraStatusText.textContent = 'Memvalidasi token QR ke server...';
 
-  const endpoint = currentMode === 'CHECK_IN' ? '/api/attendance/check-in' : '/api/attendance/check-out';
-
   try {
-    const res = await fetch(endpoint, {
+    // Gunakan endpoint terpadu /api/attendance/scan (otomatis mendeteksi masuk/pulang & feedback)
+    const res = await fetch('/api/attendance/scan', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token })
@@ -217,18 +277,27 @@ async function submitAttendance(token) {
     const data = await res.json();
 
     if (data.success) {
-      const att = data.attendance;
-      if (currentMode === 'CHECK_IN') {
-        const isLate = att.status === 'LATE';
+      const att = data.attendance || {};
+      
+      if (data.already_completed) {
         showResultModal({
-          type: isLate ? 'late' : 'success',
-          title: 'ABSENSI BERHASIL',
+          type: 'success',
+          title: 'ABSENSI SUDAH LENGKAP',
           name: att.employee_name || currentUser.name,
-          time: att.check_in_time,
-          statusText: isLate ? '⚠ TERLAMBAT' : '✓ TEPAT WAKTU',
+          time: att.check_out_time || '--:--',
+          statusText: '✓ SELESAI HARI INI',
           message: data.message
         });
-      } else {
+      } else if (data.already_checked_in) {
+        showResultModal({
+          type: 'success',
+          title: 'SUDAH ABSEN MASUK',
+          name: att.employee_name || currentUser.name,
+          time: att.check_in_time || '--:--',
+          statusText: '✓ SUDAH MASUK',
+          message: data.message
+        });
+      } else if (att.check_out_time) {
         showResultModal({
           type: 'success',
           title: 'ABSENSI PULANG BERHASIL',
@@ -237,7 +306,20 @@ async function submitAttendance(token) {
           statusText: '✓ PULANG TERCATAT',
           message: data.message
         });
+      } else {
+        const isLate = att.status === 'LATE' || att.is_late;
+        showResultModal({
+          type: isLate ? 'late' : 'success',
+          title: 'ABSENSI MASUK BERHASIL',
+          name: att.employee_name || currentUser.name,
+          time: att.check_in_time,
+          statusText: isLate ? '⚠ TERLAMBAT' : '✓ TEPAT WAKTU',
+          message: data.message
+        });
       }
+
+      // Segera perbarui status kehadiran di kartu info
+      await loadTodayStatus();
     } else {
       showResultModal({
         type: 'error',
@@ -309,22 +391,6 @@ btnSwitchCamera.addEventListener('click', () => {
   facingMode = facingMode === 'environment' ? 'user' : 'environment';
   if (isScanning) {
     startCamera();
-  }
-});
-
-btnSubmitManualToken.addEventListener('click', () => {
-  const token = manualTokenInput.value.trim();
-  if (!token) {
-    alert('Silakan masukkan token QR terlebih dahulu.');
-    return;
-  }
-  handleDetectedPayload(token);
-  manualTokenInput.value = '';
-});
-
-manualTokenInput.addEventListener('keypress', (e) => {
-  if (e.key === 'Enter') {
-    btnSubmitManualToken.click();
   }
 });
 

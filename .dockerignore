@@ -1,0 +1,10 @@
+node_modules
+.git
+.env
+.env.*
+data
+uploads
+tests
+*.log
+cloudflared.exe
+stitch_sistem_absensi_guru_al_falah (1)

@@ -88,8 +88,13 @@ export async function processCheckIn(employeeId, qrToken, clientInfo = {}) {
     VALUES ($1, 'CHECK_IN', $2, $3, $4)
   `, [employeeId, clientInfo.ip || null, clientInfo.userAgent || null, JSON.stringify({ time: timeStr, status })]);
 
+  const motivationMessage = status === 'ON_TIME'
+    ? `Selamat bekerja, ${employee.name}! Absensi masuk berhasil dicatat pukul ${timeStr} (Tepat Waktu). Semangat beraktivitas dan berikan yang terbaik hari ini! 🌟💼`
+    : `Absensi masuk berhasil dicatat pukul ${timeStr} (Terlambat). Tetap semangat bekerja dan berikan yang terbaik hari ini! 💪`;
+
   return {
     success: true,
+    message: motivationMessage,
     attendance: {
       id: attendance.id,
       employee_id: employee.id,
@@ -176,6 +181,7 @@ export async function processCheckOut(employeeId, qrToken, clientInfo = {}) {
 
   return {
     success: true,
+    message: `Absensi pulang berhasil dicatat pada pukul ${timeStr}. Terima kasih banyak atas dedikasi dan kerja keras Anda hari ini! Selamat beristirahat dan hati-hati di jalan. 🏡✨`,
     attendance: {
       id: attendance.id,
       employee_id: employee.id,
@@ -188,6 +194,71 @@ export async function processCheckOut(employeeId, qrToken, clientInfo = {}) {
       status: 'COMPLETED'
     }
   };
+}
+
+/**
+ * Proses Absensi Terpadu (Unified Scan)
+ * Menghilangkan kebutuhan memilih manual tombol Absen Masuk vs Absen Pulang.
+ * Sistem secara otomatis menentukan aksi berdasarkan jam dan riwayat absensi hari ini.
+ */
+export async function processUnifiedScan(employeeId, qrToken, clientInfo = {}) {
+  const db = await getDb();
+  const serverNow = new Date();
+  const todayStr = getLocalDateString(serverNow);
+  const timeStr = getLocalTimeString(serverNow);
+
+  // 1. Cek Karyawan
+  const empRes = await db.query('SELECT * FROM employees WHERE id = $1', [employeeId]);
+  if (empRes.rows.length === 0) {
+    throw new Error('Data karyawan tidak ditemukan.');
+  }
+  const employee = empRes.rows[0];
+  if (employee.status !== 'ACTIVE') {
+    throw new Error('Status akun karyawan tidak aktif.');
+  }
+
+  // 2. Cek apakah karyawan sudah memiliki data kehadiran hari ini
+  const checkExisting = await db.query(`
+    SELECT * FROM attendance 
+    WHERE employee_id = $1 AND attendance_date = $2
+  `, [employeeId, todayStr]);
+
+  const existingAttendance = checkExisting.rows[0];
+
+  // Skenario 1: Karyawan sudah check-in dan sudah check-out hari ini
+  if (existingAttendance && existingAttendance.check_out_time) {
+    return {
+      success: true,
+      already_completed: true,
+      message: `Halo ${employee.name}, Anda sudah menyelesaikan seluruh absensi hari ini (Masuk: ${existingAttendance.check_in_time}, Pulang: ${existingAttendance.check_out_time}). Terima kasih dan sampai jumpa besok! 🌟`,
+      attendance: existingAttendance
+    };
+  }
+
+  // Skenario 2: Karyawan sudah check-in, tetapi belum check-out
+  if (existingAttendance && existingAttendance.check_in_time) {
+    // Jika belum masuk jam pulang (< 16:00:00)
+    if (timeStr < config.checkOutStart) {
+      return {
+        success: true,
+        already_checked_in: true,
+        message: `Halo ${employee.name}, Anda sudah berhasil absen masuk hari ini pukul ${existingAttendance.check_in_time} (${existingAttendance.check_in_status === 'ON_TIME' ? 'Tepat Waktu' : 'Terlambat'}). Absensi pulang baru dibuka mulai pukul ${config.checkOutStart.substring(0, 5)}. Semangat bekerja! 💪`,
+        attendance: existingAttendance
+      };
+    }
+
+    // Jika sudah memasuki jam pulang (>= 16:00:00), otomatis proses Absensi Pulang
+    return await processCheckOut(employeeId, qrToken, clientInfo);
+  }
+
+  // Skenario 3: Karyawan belum check-in hari ini
+  // Jika sudah memasuki jam pulang (>= 16:00:00), tolak karena absensi datang tidak tercatat
+  if (timeStr >= config.checkOutStart) {
+    throw new Error('Anda belum melakukan absensi masuk hari ini. Karena sesi kedatangan telah berakhir, silakan hubungi Admin untuk pencatatan absensi manual.');
+  }
+
+  // Jika masih dalam sesi kedatangan, otomatis proses Absensi Masuk
+  return await processCheckIn(employeeId, qrToken, clientInfo);
 }
 
 /**
@@ -254,6 +325,7 @@ export default {
   getLocalTimeString,
   processCheckIn,
   processCheckOut,
+  processUnifiedScan,
   getTop5Early,
   getTodayLiveFeed,
   getEmployeeTodayStatus

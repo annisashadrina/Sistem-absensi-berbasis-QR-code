@@ -1,0 +1,18 @@
+services:
+  absensi:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      PORT: 1116
+      TZ: Asia/Jakarta
+    ports:
+      - "${PORT:-1116}:1116"
+    volumes:
+      - absensi_data:/app/data
+      - absensi_uploads:/app/uploads
+
+volumes:
+  absensi_data:
+  absensi_uploads:

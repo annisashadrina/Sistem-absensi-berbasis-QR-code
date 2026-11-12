@@ -1,0 +1,49 @@
+.home-page { min-height: 100vh; background: #f7f8f4; color: #172b20; display: flex; flex-direction: column; }
+.home-header, .home-footer { width: min(1120px, calc(100% - 64px)); margin: 0 auto; display: flex; align-items: center; justify-content: space-between; }
+.home-header { padding: 28px 0; border-bottom: 1px solid #dce4da; }
+.home-brand { display: flex; align-items: center; gap: 12px; color: inherit; text-decoration: none; }
+.home-brand img { width: 42px; height: 42px; border-radius: 50%; }
+.home-brand span { display: grid; line-height: 1.3; }
+.home-brand strong { font-size: 15px; }
+.home-brand small { color: #718076; font-size: 12px; margin-top: 3px; }
+.header-link { color: #165738; text-decoration: none; font-weight: 700; font-size: 14px; }
+.header-link span { padding-left: 8px; }
+.home-main { width: min(760px, calc(100% - 64px)); margin: auto; padding: 90px 0 110px; }
+.home-eyebrow { font-size: 11px; letter-spacing: .13em; font-weight: 700; color: #48765a; display: flex; align-items: center; gap: 9px; }
+.home-eyebrow span { width: 7px; height: 7px; background: #3a8a5a; border-radius: 50%; }
+.home-intro h1 { font-size: clamp(40px, 6vw, 68px); line-height: 1.1; letter-spacing: -.055em; margin: 19px 0 12px; font-weight: 700; color: #133e28; }
+.home-intro > p:last-child { color: #718076; font-size: 16px; }
+.home-links { margin-top: 48px; border-top: 1px solid #d6e1d6; }
+.home-link { display: grid; grid-template-columns: 50px 1fr auto; gap: 16px; align-items: center; padding: 22px 4px; border-bottom: 1px solid #d6e1d6; color: inherit; text-decoration: none; transition: background .2s, padding .2s; }
+.home-link:hover, .home-link:focus-visible { background: #edf3ec; padding-left: 12px; padding-right: 12px; }
+.link-number { color: #88a18e; font: 12px var(--font-mono); }
+.link-content { display: grid; gap: 5px; }
+.link-content strong { color: #173c28; font-size: 16px; }
+.link-content small { color: #718076; font-size: 13px; }
+.link-arrow { color: #296947; font-size: 21px; }
+.home-footer { padding: 22px 0; border-top: 1px solid #dce4da; color: #829087; font-size: 12px; }
+@media (max-width: 600px) { .home-header, .home-footer, .home-main { width: calc(100% - 40px); } .home-main { padding: 70px 0; } .home-link { grid-template-columns: 32px 1fr auto; gap: 8px; } .home-footer span:last-child { display: none; } }
+
+/* Rich green palette and a stronger visual hierarchy */
+.home-page { background: #eef3e8; }
+.home-header { border-color: #cadbc7; }
+.home-brand strong { color: #0d4329; }
+.header-link { background: #103f29; color: #fff; padding: 10px 17px; border-radius: 8px; }
+.header-link:hover { background: #1b6840; }
+.home-main { width: min(920px, calc(100% - 64px)); padding: 64px 0 76px; }
+.home-intro { position: relative; overflow: hidden; padding: clamp(32px, 5vw, 56px); background: #103f2b; border-radius: 18px; }
+.home-intro::after { content: ''; position: absolute; right: -60px; top: -115px; width: 340px; height: 340px; border: 46px solid rgba(181, 222, 112, .12); border-radius: 50%; pointer-events: none; }
+.home-eyebrow { color: #cbe894; position: relative; z-index: 1; }
+.home-eyebrow span { background: #c2e77b; box-shadow: 0 0 0 4px rgba(194, 231, 123, .15); }
+.home-intro h1 { color: #fff; position: relative; z-index: 1; }
+.home-intro > p:last-child { color: #c4ddc9; position: relative; z-index: 1; }
+.home-links { margin-top: 18px; border: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.home-link { min-height: 122px; padding: 22px; border: 1px solid #d6e5d2; border-radius: 12px; background: #fff; grid-template-columns: 34px 1fr auto; }
+.home-link:hover, .home-link:focus-visible { background: #e2efd9; padding: 22px; border-color: #81b37c; }
+.home-link:first-child { background: #d6edaa; border-color: #d6edaa; }
+.home-link:first-child:hover, .home-link:first-child:focus-visible { background: #c4e48c; }
+.link-number { color: #497956; }
+.link-arrow { display: grid; place-items: center; width: 36px; height: 36px; background: #eaf2e7; border-radius: 50%; color: #145431; }
+.home-link:first-child .link-arrow { background: #174e30; color: white; }
+.home-footer { border-color: #cadbc7; color: #697e6d; }
+@media (max-width: 600px) { .home-main { width: calc(100% - 40px); padding: 40px 0 56px; } .home-intro { padding: 32px 26px; } .home-intro::after { width: 220px; height: 220px; border-width: 32px; right: -100px; top: -65px; } .home-links { grid-template-columns: 1fr; } .home-link, .home-link:hover, .home-link:focus-visible { min-height: 90px; padding: 18px; grid-template-columns: 32px 1fr auto; } }
