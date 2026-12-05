@@ -3,6 +3,7 @@ import cookieParser from "cookie-parser";
 import path from "path";
 import { fileURLToPath } from "url";
 
+import config from "./config.js";
 import { attachUser } from "./middlewares/authMiddleware.js";
 import authRouter from "./routes/auth.js";
 import qrRouter from "./routes/qr.js";
@@ -15,6 +16,19 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+
+// Agar req.ip berisi IP klien asli saat berada di balik proxy / tunnel
+// (dipakai rate limiter login). Atur lewat TRUST_PROXY di .env.
+const trustProxyValue = String(config.trustProxy).trim();
+if (trustProxyValue === "false" || trustProxyValue === "") {
+  app.set("trust proxy", false);
+} else if (trustProxyValue === "true") {
+  app.set("trust proxy", true);
+} else if (/^\d+$/.test(trustProxyValue)) {
+  app.set("trust proxy", parseInt(trustProxyValue, 10));
+} else {
+  app.set("trust proxy", trustProxyValue);
+}
 
 // Middlewares
 app.use(express.json());
@@ -80,6 +94,26 @@ app.use(express.static(publicDir));
 // Default fallback
 app.use((req, res) => {
   res.sendFile(path.join(publicDir, "index.html"));
+});
+
+// Error handler terakhir: jangan pernah kirim stack trace ke klien
+// (mis. body JSON rusak akan menghasilkan 400 yang bersih).
+// eslint-disable-next-line no-unused-vars
+app.use((err, req, res, next) => {
+  const status = err.status || err.statusCode || 500;
+
+  if (status >= 400 && status < 500) {
+    return res.status(status).json({
+      success: false,
+      message: "Format permintaan tidak valid."
+    });
+  }
+
+  console.error("[UNHANDLED_ERROR]", err);
+  return res.status(500).json({
+    success: false,
+    message: "Terjadi kesalahan pada server."
+  });
 });
 
 export default app;

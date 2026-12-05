@@ -442,7 +442,7 @@
       </div>
       <form id="manualAttendanceForm" onsubmit="handleManualAttendanceSubmit(event)">
         <p style="font-size: 0.85rem; color: #64748b; margin-bottom: 14px;">
-          Fitur pencatatan absensi langsung oleh Admin untuk karyawan/guru yang mengalami kendala teknis, smartphone bermasalah, atau tugas dinas luar.
+          Pencatatan absensi langsung oleh Admin untuk karyawan/guru yang mengalami kendala teknis, smartphone bermasalah, atau tugas dinas luar. Setiap perubahan tercatat di Log Audit.
         </p>
 
         <div id="manualAttFeedback" class="alert" style="display: none; padding: 10px; margin-bottom: 14px; font-size: 0.85rem; border-radius: 6px;"></div>
@@ -461,8 +461,8 @@
 
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
           <div class="form-group">
-            <label for="manualCheckInTime">Jam Masuk (Datang)</label>
-            <input type="time" id="manualCheckInTime" step="1" class="form-control" value="07:30:00">
+            <label for="manualCheckInTime">Jam Masuk (Datang) <span style="color: #ef4444;">*</span></label>
+            <input type="time" id="manualCheckInTime" step="1" class="form-control" value="07:30:00" required>
             <small style="font-size: 0.72rem; color: #64748b;">Maksimal 08:00 WIB untuk tepat waktu</small>
           </div>
 
@@ -480,79 +480,7 @@
           <div class="form-group">
             <label for="manualCheckOutTime">Jam Pulang (Opsional)</label>
             <input type="time" id="manualCheckOutTime" step="1" class="form-control" placeholder="16:00:00">
-            <small style="font-size: 0.72rem; color: #64748b;">Minimal 16:00 WIB</small>
-          </div>
-
-          <div class="form-group">
-            <label for="manualCheckOutStatus">Status Pulang</label>
-            <select id="manualCheckOutStatus" class="form-control">
-              <option value="AUTO">Otomatis Sesuai Jam</option>
-              <option value="COMPLETED">Selesai (COMPLETED)</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label for="manualReason">Alasan / Catatan Kendala</label>
-          <textarea id="manualReason" class="form-control" rows="2" placeholder="Contoh: Kendala kamera HP saat scan QR di lobi / Tugas dinas luar"></textarea>
-        </div>
-
-        <div class="modal-footer">
-          <button type="button" class="btn btn-outline" onclick="closeManualAttendanceModal()">Batal</button>
-          <button type="submit" id="btnSubmitManualAtt" class="btn btn-primary" style="background: #0a3d24; border-color: #0a3d24;">Simpan Absensi</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL: INPUT ABSEN MANUAL (REVISI PROBLEM KARYAWAN) -->
-  <div id="manualAttendanceModal" class="modal" style="display: none;">
-    <div class="modal-content" style="max-width: 520px;">
-      <div class="modal-header">
-        <h3 id="manualAttendanceModalTitle">Input / Sesuaikan Absensi Manual</h3>
-        <button class="close-btn" onclick="closeManualAttendanceModal()">&times;</button>
-      </div>
-      <form id="manualAttendanceForm" onsubmit="handleManualAttendanceSubmit(event)">
-        <p style="font-size: 0.85rem; color: #64748b; margin-bottom: 14px;">
-          Fitur pencatatan absensi langsung oleh Admin untuk karyawan/guru yang mengalami kendala teknis, smartphone bermasalah, atau tugas dinas luar.
-        </p>
-
-        <div id="manualAttFeedback" class="alert" style="display: none; padding: 10px; margin-bottom: 14px; font-size: 0.85rem; border-radius: 6px;"></div>
-
-        <div class="form-group">
-          <label for="manualEmpSelect">Pilih Pegawai / Guru <span style="color: #ef4444;">*</span></label>
-          <select id="manualEmpSelect" class="form-control" required>
-            <option value="">-- Memuat daftar pegawai... --</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label for="manualAttDate">Tanggal Absensi <span style="color: #ef4444;">*</span></label>
-          <input type="date" id="manualAttDate" class="form-control" required>
-        </div>
-
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-          <div class="form-group">
-            <label for="manualCheckInTime">Jam Masuk (Datang)</label>
-            <input type="time" id="manualCheckInTime" step="1" class="form-control" value="07:30:00">
-            <small style="font-size: 0.72rem; color: #64748b;">Maksimal 08:00 WIB untuk tepat waktu</small>
-          </div>
-
-          <div class="form-group">
-            <label for="manualCheckInStatus">Status Masuk</label>
-            <select id="manualCheckInStatus" class="form-control">
-              <option value="AUTO">Otomatis Sesuai Jam</option>
-              <option value="ON_TIME">Tepat Waktu (ON_TIME)</option>
-              <option value="LATE">Terlambat (LATE)</option>
-            </select>
-          </div>
-        </div>
-
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
-          <div class="form-group">
-            <label for="manualCheckOutTime">Jam Pulang (Opsional)</label>
-            <input type="time" id="manualCheckOutTime" step="1" class="form-control" placeholder="16:00:00">
-            <small style="font-size: 0.72rem; color: #64748b;">Minimal 16:00 WIB</small>
+            <small style="font-size: 0.72rem; color: #64748b;">Kosongkan jika belum pulang</small>
           </div>
 
           <div class="form-group">

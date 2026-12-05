@@ -558,96 +558,197 @@ router.get('/audit-logs', async (req, res) => {
 
 
 /**
- * Tambah / Sesuaikan Absensi Manual Karyawan (Fitur Admin untuk Karyawan Bermasalah)
- * POST /api/admin/attendance/manual
+ * Daftar ringkas karyawan aktif untuk dropdown "Input Absen Manual".
+ * GET /api/admin/employee-options
+ *
+ * Dibuat terpisah dari /api/admin/employees (yang dibatasi 100 data per
+ * halaman) supaya dropdown selalu memuat seluruh karyawan aktif.
  */
-router.post('/attendance/manual', async (req, res) => {
+router.get('/employee-options', async (req, res) => {
   try {
-    const {
-      employee_id,
-      attendance_date,
-      check_in_time,
-      check_in_status,
-      check_out_time,
-      check_out_status,
-      reason,
-      notes
-    } = req.body;
+    const db = await getDb();
 
-    if (!employee_id) {
-      return res.status(400).json({
-        success: false,
-        message: 'Karyawan/Guru wajib dipilih.'
-      });
+    const result = await db.query(`
+      SELECT
+        e.id,
+        e.employee_number,
+        e.name,
+        e.position,
+        d.name AS department_name
+      FROM employees e
+      LEFT JOIN departments d ON e.department_id = d.id
+      WHERE e.role = 'EMPLOYEE'
+        AND e.status = 'ACTIVE'
+      ORDER BY e.name ASC
+    `);
+
+    return res.json({
+      success: true,
+      data: result.rows
+    });
+  } catch (err) {
+    console.error('Gagal memuat opsi karyawan:', err);
+    return res.status(500).json({
+      success: false,
+      message: 'Gagal memuat daftar karyawan.'
+    });
+  }
+});
+
+
+/**
+ * Tambah / Sesuaikan Absensi Manual Karyawan
+ * POST /api/admin/attendance/manual
+ *
+ * Aturan:
+ * - Jam masuk wajib diisi. Jam pulang opsional.
+ * - Jika field jam dikirim kosong (null / ""), nilainya DIHAPUS (dipakai
+ *   saat admin mengosongkan jam pulang). Jika field tidak dikirim sama
+ *   sekali, nilai lama dipertahankan.
+ * - Status "AUTO" / kosong dihitung dari jam (batas CHECK_IN_LIMIT).
+ * - Status tidak pernah disimpan jika jam terkait kosong.
+ * - Setiap perubahan dicatat di audit_logs beserta data sebelum & sesudah.
+ */
+const MANUAL_TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?$/;
+const MANUAL_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+// Mengembalikan 'HH:MM:SS', null (kosong) atau undefined (format salah).
+function normalizeManualTime(value) {
+  if (value === null || value === undefined) return null;
+  const raw = String(value).trim();
+  if (raw === '') return null;
+  const m = raw.match(MANUAL_TIME_RE);
+  if (!m) return undefined;
+  return `${m[1]}:${m[2]}:${m[3] || '00'}`;
+}
+
+function isRealDate(value) {
+  if (typeof value !== 'string' || !MANUAL_DATE_RE.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+router.post('/attendance/manual', async (req, res) => {
+  const fail = (status, message) =>
+    res.status(status).json({ success: false, message });
+
+  try {
+    const body = req.body || {};
+    const has = (key) => Object.prototype.hasOwnProperty.call(body, key);
+
+    // ---------------------------------------------------------
+    // VALIDASI INPUT
+    // ---------------------------------------------------------
+    const employeeId = Number(body.employee_id);
+    if (!Number.isSafeInteger(employeeId) || employeeId <= 0) {
+      return fail(400, 'Karyawan/Guru wajib dipilih.');
     }
 
-    if (!attendance_date) {
-      return res.status(400).json({
-        success: false,
-        message: 'Tanggal absensi wajib diisi (format YYYY-MM-DD).'
-      });
+    const attendanceDate = body.attendance_date;
+    if (!isRealDate(attendanceDate)) {
+      return fail(400, 'Tanggal absensi wajib diisi dengan format YYYY-MM-DD yang valid.');
     }
 
-    if (!check_in_time && !check_out_time) {
-      return res.status(400).json({
-        success: false,
-        message: 'Minimal jam masuk atau jam pulang wajib diisi.'
-      });
+    // Tolak tanggal di masa depan (toleransi 1 hari untuk selisih zona waktu server)
+    const limitDate = new Date();
+    limitDate.setDate(limitDate.getDate() + 1);
+    if (attendanceDate > getLocalDateString(limitDate)) {
+      return fail(400, 'Tanggal absensi tidak boleh di masa depan.');
     }
+
+    const newIn = has('check_in_time') ? normalizeManualTime(body.check_in_time) : undefined;
+    const newOut = has('check_out_time') ? normalizeManualTime(body.check_out_time) : undefined;
+
+    if (has('check_in_time') && body.check_in_time && newIn === undefined) {
+      return fail(400, 'Format jam masuk tidak valid. Gunakan HH:MM atau HH:MM:SS.');
+    }
+    if (has('check_out_time') && body.check_out_time && newOut === undefined) {
+      return fail(400, 'Format jam pulang tidak valid. Gunakan HH:MM atau HH:MM:SS.');
+    }
+
+    const requestedInStatus = body.check_in_status;
+    if (
+      requestedInStatus &&
+      !['AUTO', 'ON_TIME', 'LATE'].includes(requestedInStatus)
+    ) {
+      return fail(400, 'Status masuk tidak valid.');
+    }
+
+    const requestedOutStatus = body.check_out_status;
+    if (
+      requestedOutStatus &&
+      !['AUTO', 'COMPLETED'].includes(requestedOutStatus)
+    ) {
+      return fail(400, 'Status pulang tidak valid.');
+    }
+
+    const reasonRaw = typeof body.reason === 'string' ? body.reason.trim() : '';
+    if (reasonRaw.length > 500) {
+      return fail(400, 'Alasan/catatan maksimal 500 karakter.');
+    }
+    const finalReason = reasonRaw || 'Input manual oleh Admin';
 
     const db = await getDb();
 
-    // 1. Cek Karyawan
-    const empRes = await db.query('SELECT * FROM employees WHERE id = $1', [employee_id]);
+    // ---------------------------------------------------------
+    // CEK KARYAWAN
+    // ---------------------------------------------------------
+    const empRes = await db.query(
+      `SELECT id, employee_number, name, role, status
+       FROM employees WHERE id = $1`,
+      [employeeId]
+    );
     if (empRes.rows.length === 0) {
-      return res.status(404).json({
-        success: false,
-        message: 'Data karyawan tidak ditemukan.'
-      });
+      return fail(404, 'Data karyawan tidak ditemukan.');
     }
     const employee = empRes.rows[0];
-
-    // Helper format waktu ke HH:mm:ss
-    const formatTime = (t) => {
-      if (!t || String(t).trim() === '') return null;
-      const parts = String(t).trim().split(':');
-      const h = parts[0].padStart(2, '0');
-      const m = (parts[1] || '00').padStart(2, '0');
-      const s = (parts[2] || '00').padStart(2, '0');
-      return `${h}:${m}:${s}`;
-    };
-
-    const formattedInTime = formatTime(check_in_time);
-    const formattedOutTime = formatTime(check_out_time);
-
-    // Hitung status ketepatan waktu otomatis jika tidak ditentukan manual
-    let finalInStatus = check_in_status;
-    if (formattedInTime && (!finalInStatus || finalInStatus === 'AUTO')) {
-      finalInStatus = formattedInTime <= config.checkInLimit ? 'ON_TIME' : 'LATE';
+    if (employee.role !== 'EMPLOYEE') {
+      return fail(400, 'Absensi manual hanya untuk akun karyawan/guru.');
+    }
+    if (employee.status !== 'ACTIVE') {
+      return fail(400, 'Karyawan ini berstatus tidak aktif.');
     }
 
-    let finalOutStatus = check_out_status;
-    if (formattedOutTime && (!finalOutStatus || finalOutStatus === 'AUTO')) {
-      finalOutStatus = 'COMPLETED';
+    // ---------------------------------------------------------
+    // GABUNGKAN DENGAN DATA LAMA (JIKA ADA)
+    // ---------------------------------------------------------
+    const existing = await db.query(
+      `SELECT * FROM attendance
+       WHERE employee_id = $1 AND attendance_date = $2`,
+      [employeeId, attendanceDate]
+    );
+    const prev = existing.rows[0] || null;
+
+    const finalIn = newIn !== undefined ? newIn : (prev ? prev.check_in_time : null);
+    const finalOut = newOut !== undefined ? newOut : (prev ? prev.check_out_time : null);
+
+    if (!finalIn) {
+      return fail(400, 'Jam masuk wajib diisi.');
+    }
+    if (finalOut && finalOut <= finalIn) {
+      return fail(400, 'Jam pulang harus lebih akhir dari jam masuk.');
     }
 
-    // 2. Cek apakah record absensi sudah ada
-    const existing = await db.query(`
-      SELECT * FROM attendance
-      WHERE employee_id = $1 AND attendance_date = $2
-    `, [employee_id, attendance_date]);
+    // Status masuk: manual (ON_TIME/LATE) atau otomatis dari jam
+    const limitIn = normalizeManualTime(config.checkInLimit) || '08:00:00';
+    let finalInStatus;
+    if (requestedInStatus === 'ON_TIME' || requestedInStatus === 'LATE') {
+      finalInStatus = requestedInStatus;
+    } else {
+      finalInStatus = finalIn <= limitIn ? 'ON_TIME' : 'LATE';
+    }
 
+    // Status pulang: hanya ada jika jam pulang ada
+    const finalOutStatus = finalOut ? 'COMPLETED' : null;
+
+    // ---------------------------------------------------------
+    // SIMPAN
+    // ---------------------------------------------------------
     let attendanceRecord;
-    const finalReason = reason || notes || 'Input manual oleh Admin karena kendala teknis / HP';
+    let operation;
 
-    if (existing.rows.length > 0) {
-      // UPDATE data kehadiran yang sudah ada
-      const prev = existing.rows[0];
-      const inTime = formattedInTime || prev.check_in_time;
-      const inStatus = finalInStatus || prev.check_in_status;
-      const outTime = formattedOutTime || prev.check_out_time;
-      const outStatus = finalOutStatus || prev.check_out_status;
-
+    if (prev) {
+      operation = 'UPDATE';
       const updateRes = await db.query(`
         UPDATE attendance
         SET check_in_time = $1,
@@ -657,35 +758,25 @@ router.post('/attendance/manual', async (req, res) => {
             updated_at = CURRENT_TIMESTAMP
         WHERE id = $5
         RETURNING *
-      `, [inTime, inStatus, outTime, outStatus, prev.id]);
-
+      `, [finalIn, finalInStatus, finalOut, finalOutStatus, prev.id]);
       attendanceRecord = updateRes.rows[0];
     } else {
-      // INSERT data kehadiran baru
+      operation = 'CREATE';
       const insertRes = await db.query(`
         INSERT INTO attendance (
-          employee_id,
-          attendance_date,
-          check_in_time,
-          check_in_status,
-          check_out_time,
-          check_out_status
+          employee_id, attendance_date,
+          check_in_time, check_in_status,
+          check_out_time, check_out_status
         )
         VALUES ($1, $2, $3, $4, $5, $6)
         RETURNING *
-      `, [
-        employee_id,
-        attendance_date,
-        formattedInTime,
-        finalInStatus,
-        formattedOutTime,
-        finalOutStatus
-      ]);
-
+      `, [employeeId, attendanceDate, finalIn, finalInStatus, finalOut, finalOutStatus]);
       attendanceRecord = insertRes.rows[0];
     }
 
-    // 3. Catat di audit logs
+    // ---------------------------------------------------------
+    // AUDIT LOG (data sebelum & sesudah)
+    // ---------------------------------------------------------
     await db.query(`
       INSERT INTO audit_logs (employee_id, action, ip_address, user_agent, metadata)
       VALUES ($1, 'MANUAL_ATTENDANCE', $2, $3, $4)
@@ -694,30 +785,43 @@ router.post('/attendance/manual', async (req, res) => {
       req.ip || null,
       req.headers['user-agent'] || null,
       JSON.stringify({
+        operation,
         target_employee_id: employee.id,
         employee_number: employee.employee_number,
         employee_name: employee.name,
-        attendance_date,
-        check_in_time: formattedInTime,
-        check_in_status: finalInStatus,
-        check_out_time: formattedOutTime,
-        check_out_status: finalOutStatus,
+        attendance_date: attendanceDate,
+        previous: prev
+          ? {
+              check_in_time: prev.check_in_time,
+              check_in_status: prev.check_in_status,
+              check_out_time: prev.check_out_time,
+              check_out_status: prev.check_out_status
+            }
+          : null,
+        current: {
+          check_in_time: finalIn,
+          check_in_status: finalInStatus,
+          check_out_time: finalOut,
+          check_out_status: finalOutStatus
+        },
         reason: finalReason
       })
     ]);
 
     return res.json({
       success: true,
-      message: `Absensi manual untuk ${employee.name} (${employee.employee_number}) tanggal ${attendance_date} berhasil disimpan.`,
-      attendance: attendanceRecord
+      operation,
+      message: `Absensi manual untuk ${employee.name} (${employee.employee_number}) tanggal ${attendanceDate} berhasil ${operation === 'CREATE' ? 'ditambahkan' : 'diperbarui'}.`,
+      attendance: {
+        ...attendanceRecord,
+        attendance_date: attendanceDate
+      }
     });
 
   } catch (err) {
     console.error('Gagal menyimpan absensi manual:', err);
-    return res.status(500).json({
-      success: false,
-      message: 'Gagal menyimpan absensi manual: ' + err.message
-    });
+    // Jangan bocorkan detail error internal / database ke klien
+    return fail(500, 'Terjadi kesalahan pada server saat menyimpan absensi manual.');
   }
 });
 

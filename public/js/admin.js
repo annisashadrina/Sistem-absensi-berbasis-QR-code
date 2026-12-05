@@ -578,7 +578,7 @@ function renderAttendanceTable(list) {
 
 
   attendanceTableBody.innerHTML =
-    list.map(item => {
+    list.map((item, rowIndex) => {
 
       // -------------------------------------------------------
       // STATUS CHECK-IN
@@ -765,11 +765,11 @@ function renderAttendanceTable(list) {
           <!-- AKSI -->
           <td style="text-align: center;">
             <button type="button"
-                    class="btn btn-sm btn-outline"
+                    class="btn btn-sm btn-outline js-manual-edit"
                     style="padding: 4px 8px; font-size: 0.72rem; border-color: #0a3d24; color: #0a3d24; font-weight: 600;"
-                    onclick="openManualAttendanceModal('${item.employee_id}', '${escapeHtml(String(item.name || ''))}', '${item.attendance_date}', '${item.check_in_time || ''}', '${item.check_out_time || ''}')"
-                    title="Input / sesuaikan absensi manual">
-              Edit / Input
+                    data-row-index="${rowIndex}"
+                    title="${hasCheckedIn ? 'Edit absensi karyawan ini' : 'Input absensi manual karyawan ini'}">
+              ${hasCheckedIn ? 'Edit' : 'Input'}
             </button>
           </td>
 
@@ -3110,39 +3110,85 @@ document
 checkAdminAuth();   
 
 // =========================================================
-// 26. FITUR INPUT ABSENSI MANUAL OLEH ADMIN (REVISI)
+// 26. FITUR INPUT / EDIT ABSENSI MANUAL OLEH ADMIN
 // =========================================================
+//
+// Dibuka dari dua tempat:
+//  1. Tombol "Input Absen Manual" di toolbar  -> pilih pegawai & tanggal bebas
+//  2. Tombol "Edit / Input" pada baris tabel  -> pegawai & tanggal terkunci
+//
+// Backend: POST /api/admin/attendance/manual
+// Dropdown: GET  /api/admin/employee-options
 
-let cachedEmployeeList = [];
+function toTimeInputValue(value) {
+  if (!value) return '';
+  const text = String(value).trim();
+  const m = text.match(/^(\d{2}):(\d{2})(?::(\d{2}))?/);
+  if (!m) return '';
+  return `${m[1]}:${m[2]}:${m[3] || '00'}`;
+}
 
-async function populateManualEmployeeDropdown(selectedId = null) {
+function todayInputValue() {
+  // YYYY-MM-DD menurut zona waktu Jakarta
+  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+}
+
+async function populateManualEmployeeDropdown(selectedId = null, fallbackRow = null) {
   const select = document.getElementById('manualEmpSelect');
   if (!select) return;
 
-  try {
-    if (!cachedEmployeeList.length) {
-      const res = await fetch('/api/admin/employees?limit=200&status=ACTIVE');
-      const data = await res.json();
-      if (data.success && Array.isArray(data.data)) {
-        cachedEmployeeList = data.data;
-      }
-    }
+  select.innerHTML = '<option value="">-- Memuat daftar pegawai... --</option>';
 
-    select.innerHTML = '<option value="">-- Pilih Pegawai / Guru --</option>' +
-      cachedEmployeeList.map(e => `
-        <option value="${e.id}" ${selectedId && String(selectedId) === String(e.id) ? 'selected' : ''}>
-          ${escapeHtml(e.name)} (${escapeHtml(e.employee_number)}) - ${escapeHtml(e.position || e.department_name || 'Pegawai')}
-        </option>
-      `).join('');
+  let employees = [];
+  try {
+    const res = await fetch('/api/admin/employee-options');
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.message || 'Gagal memuat daftar pegawai.');
+    }
+    employees = Array.isArray(data.data) ? data.data : [];
   } catch (err) {
     console.error('Gagal memuat daftar pegawai untuk modal manual:', err);
+    showManualFeedback(err.message || 'Gagal memuat daftar pegawai.', 'danger');
+  }
+
+  // Pastikan pegawai dari baris tabel selalu ada di dropdown
+  if (
+    selectedId &&
+    fallbackRow &&
+    !employees.some(e => String(e.id) === String(selectedId))
+  ) {
+    employees.unshift({
+      id: selectedId,
+      name: fallbackRow.name,
+      employee_number: fallbackRow.employee_number,
+      position: fallbackRow.position,
+      department_name: fallbackRow.department_name
+    });
+  }
+
+  select.innerHTML =
+    '<option value="">-- Pilih Pegawai / Guru --</option>' +
+    employees.map(e => {
+      const extra = e.position || e.department_name || 'Pegawai';
+      return `<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)} (${escapeHtml(e.employee_number)}) - ${escapeHtml(extra)}</option>`;
+    }).join('');
+
+  if (selectedId) {
+    select.value = String(selectedId);
   }
 }
 
-function openManualAttendanceModal(employeeId = null, employeeName = '', date = null, checkInTime = '', checkOutTime = '') {
+/**
+ * @param {object|null} row  Baris dari tabel absensi (opsional).
+ */
+async function openManualAttendanceModal(row = null) {
   const modal = document.getElementById('manualAttendanceModal');
+  if (!modal) return;
+
   const feedback = document.getElementById('manualAttFeedback');
   const title = document.getElementById('manualAttendanceModalTitle');
+  const empSelect = document.getElementById('manualEmpSelect');
   const dateInput = document.getElementById('manualAttDate');
   const inTimeInput = document.getElementById('manualCheckInTime');
   const inStatusSelect = document.getElementById('manualCheckInStatus');
@@ -3150,28 +3196,47 @@ function openManualAttendanceModal(employeeId = null, employeeName = '', date = 
   const outStatusSelect = document.getElementById('manualCheckOutStatus');
   const reasonInput = document.getElementById('manualReason');
 
+  // Argumen bukan objek baris (mis. event dari onclick tanpa argumen)
+  if (!row || typeof row !== 'object' || !row.employee_id) {
+    row = null;
+  }
+
   if (feedback) {
     feedback.style.display = 'none';
     feedback.textContent = '';
   }
 
-  const todayStr = new Date().toISOString().split('T')[0];
-  dateInput.value = date || (typeof filterEndDate !== 'undefined' && filterEndDate?.value ? filterEndDate.value : todayStr);
+  const fromRow = Boolean(row);
 
-  inTimeInput.value = checkInTime || '07:30:00';
-  outTimeInput.value = checkOutTime || '';
+  if (fromRow) {
+    const hasRecord = Boolean(row.check_in_time || row.check_out_time);
+    title.textContent = `${hasRecord ? 'Edit' : 'Input'} Absensi: ${row.name || 'Pegawai'}`;
+
+    dateInput.value = formatAttendanceDate(row.attendance_date);
+    inTimeInput.value = toTimeInputValue(row.check_in_time) || '07:30:00';
+    outTimeInput.value = toTimeInputValue(row.check_out_time);
+  } else {
+    title.textContent = 'Input Absensi Manual Baru';
+
+    const rangeEnd = filterEndDate && filterEndDate.value ? filterEndDate.value : '';
+    dateInput.value = rangeEnd || todayInputValue();
+    inTimeInput.value = '07:30:00';
+    outTimeInput.value = '';
+  }
+
   inStatusSelect.value = 'AUTO';
   outStatusSelect.value = 'AUTO';
   reasonInput.value = '';
 
-  if (employeeId) {
-    title.textContent = `Sesuaikan Absensi: ${employeeName || 'Pegawai'}`;
-  } else {
-    title.textContent = 'Input Absensi Manual Baru';
-  }
+  // Pegawai & tanggal dikunci saat mengedit baris tertentu
+  empSelect.disabled = fromRow;
+  dateInput.readOnly = fromRow;
+  dateInput.max = '';
 
-  populateManualEmployeeDropdown(employeeId);
   modal.style.display = 'flex';
+
+  await populateManualEmployeeDropdown(fromRow ? row.employee_id : null, row);
+  (fromRow ? inTimeInput : empSelect).focus();
 }
 
 function closeManualAttendanceModal() {
@@ -3189,7 +3254,7 @@ async function handleManualAttendanceSubmit(event) {
   const checkInStatus = document.getElementById('manualCheckInStatus').value;
   const checkOutTime = document.getElementById('manualCheckOutTime').value;
   const checkOutStatus = document.getElementById('manualCheckOutStatus').value;
-  const reason = document.getElementById('manualReason').value;
+  const reason = document.getElementById('manualReason').value.trim();
 
   if (!employeeId) {
     showManualFeedback('Pilih pegawai terlebih dahulu.', 'danger');
@@ -3199,8 +3264,12 @@ async function handleManualAttendanceSubmit(event) {
     showManualFeedback('Tanggal absensi wajib diisi.', 'danger');
     return;
   }
-  if (!checkInTime && !checkOutTime) {
-    showManualFeedback('Minimal jam masuk atau jam pulang wajib diisi.', 'danger');
+  if (!checkInTime) {
+    showManualFeedback('Jam masuk wajib diisi.', 'danger');
+    return;
+  }
+  if (checkOutTime && checkOutTime <= checkInTime) {
+    showManualFeedback('Jam pulang harus lebih akhir dari jam masuk.', 'danger');
     return;
   }
 
@@ -3216,7 +3285,8 @@ async function handleManualAttendanceSubmit(event) {
       body: JSON.stringify({
         employee_id: parseInt(employeeId, 10),
         attendance_date: attendanceDate,
-        check_in_time: checkInTime || null,
+        // Selalu kirim kedua field: nilai kosong = hapus jam tersebut
+        check_in_time: checkInTime,
         check_in_status: checkInStatus,
         check_out_time: checkOutTime || null,
         check_out_status: checkOutStatus,
@@ -3224,18 +3294,19 @@ async function handleManualAttendanceSubmit(event) {
       })
     });
 
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
 
     if (!res.ok || !data.success) {
       throw new Error(data.message || 'Gagal menyimpan absensi manual.');
     }
 
-    alert(data.message || 'Absensi manual berhasil disimpan.');
     closeManualAttendanceModal();
+    alert(data.message || 'Absensi manual berhasil disimpan.');
 
-    // Refresh data absensi dan metrik
-    if (typeof loadDashboardMetrics === 'function') loadDashboardMetrics();
-    if (typeof loadAttendanceTable === 'function') loadAttendanceTable();
+    // Muat ulang tabel, metrik, dan log audit
+    loadDashboardMetrics();
+    loadAttendanceTable();
+    if (typeof loadAuditLogs === 'function') loadAuditLogs();
   } catch (err) {
     showManualFeedback(err.message, 'danger');
   } finally {
@@ -3255,4 +3326,29 @@ function showManualFeedback(msg, type = 'danger') {
   feedback.style.color = type === 'danger' ? '#b91c1c' : '#15803d';
   feedback.style.border = type === 'danger' ? '1px solid #f87171' : '1px solid #86efac';
   feedback.textContent = msg;
+}
+
+// Tombol "Edit / Input" pada baris tabel (event delegation)
+if (attendanceTableBody) {
+  attendanceTableBody.addEventListener('click', (event) => {
+    const btn = event.target.closest('.js-manual-edit');
+    if (!btn) return;
+
+    const row = currentAttendanceData[Number(btn.dataset.rowIndex)];
+    if (row) openManualAttendanceModal(row);
+  });
+}
+
+// Tutup modal: tombol Esc atau klik area gelap di luar kotak
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  const modal = document.getElementById('manualAttendanceModal');
+  if (modal && modal.style.display !== 'none') closeManualAttendanceModal();
+});
+
+const manualModalEl = document.getElementById('manualAttendanceModal');
+if (manualModalEl) {
+  manualModalEl.addEventListener('mousedown', (event) => {
+    if (event.target === manualModalEl) closeManualAttendanceModal();
+  });
 }

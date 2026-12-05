@@ -3,6 +3,25 @@ import bcrypt from 'bcryptjs';
 import { getDb } from '../../db/index.js';
 import config from '../config.js';
 
+/**
+ * Error khusus kegagalan autentikasi. Pesannya aman ditampilkan ke klien.
+ * Error lain (DB, bug, dll.) TIDAK boleh dikirim apa adanya ke klien.
+ */
+export class AuthError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'AuthError';
+  }
+}
+
+// Satu pesan yang sama untuk SEMUA kegagalan kredensial, supaya penyerang
+// tidak bisa tahu apakah NIK/email-nya yang salah atau password-nya.
+export const INVALID_CREDENTIALS_MESSAGE = 'NIK/Email atau kata sandi salah.';
+
+// Hash palsu untuk menyamakan waktu respons saat akun tidak ditemukan
+// (mencegah user enumeration lewat perbedaan waktu bcrypt).
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync('dummy-password-for-timing-safety', 10);
+
 export function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
@@ -19,19 +38,35 @@ export async function login(identifier, password, clientInfo = {}) {
   `;
   const result = await db.query(query, [identifier]);
 
-  if (result.rows.length === 0) {
-    throw new Error('Karyawan atau NIK/Email tidak ditemukan.');
+  const employee = result.rows[0] || null;
+
+  // Selalu jalankan bcrypt (meski akun tidak ada) agar waktu respons seragam.
+  const hashToCompare = employee ? employee.password_hash : DUMMY_PASSWORD_HASH;
+  const isPasswordValid = await bcrypt.compare(password, hashToCompare);
+
+  if (!employee || !isPasswordValid) {
+    // Catat percobaan gagal (employee_id terisi hanya jika akun memang ada).
+    // Detail "akun ada / tidak" hanya masuk audit log internal, tidak ke klien.
+    try {
+      await db.query(`
+        INSERT INTO audit_logs (employee_id, action, ip_address, user_agent, metadata)
+        VALUES ($1, 'LOGIN_FAILED', $2, $3, $4)
+      `, [
+        employee ? employee.id : null,
+        clientInfo.ip || null,
+        clientInfo.userAgent || null,
+        JSON.stringify({ reason: employee ? 'WRONG_PASSWORD' : 'UNKNOWN_ACCOUNT' })
+      ]);
+    } catch (logErr) {
+      console.error('[LOGIN_AUDIT_ERROR]', logErr.message);
+    }
+    throw new AuthError(INVALID_CREDENTIALS_MESSAGE);
   }
 
-  const employee = result.rows[0];
-
+  // Status akun baru diperiksa SETELAH password terbukti benar, jadi pesan ini
+  // tidak bisa dipakai orang asing untuk mengecek keberadaan akun.
   if (employee.status !== 'ACTIVE') {
-    throw new Error('Akun karyawan ini berstatus tidak aktif. Silakan hubungi bagian SDM.');
-  }
-
-  const isPasswordValid = await bcrypt.compare(password, employee.password_hash);
-  if (!isPasswordValid) {
-    throw new Error('Kata sandi yang Anda masukkan salah.');
+    throw new AuthError('Akun Anda tidak aktif. Silakan hubungi bagian SDM.');
   }
 
   // Buat random cryptographically secure session token
@@ -130,4 +165,4 @@ export async function logout(rawSessionToken, clientInfo = {}) {
   }
 }
 
-export default { login, verifySession, logout, hashToken };
+export default { login, verifySession, logout, hashToken, AuthError };

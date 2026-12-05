@@ -1,13 +1,19 @@
 import express from 'express';
-import { login, logout } from '../services/authService.js';
+import { login, logout, AuthError, INVALID_CREDENTIALS_MESSAGE } from '../services/authService.js';
+import {
+  loginRateLimit,
+  recordLoginFailure,
+  resetLoginFailures
+} from '../middlewares/rateLimiter.js';
 import { requireAuth } from '../middlewares/authMiddleware.js';
 import config from '../config.js';
 
 const router = express.Router();
 
-router.post('/login', async (req, res) => {
+router.post('/login', loginRateLimit, async (req, res) => {
   try {
-    const { identifier, password } = req.body;
+    const { identifier, password } = req.body ?? {};
+
     if (!identifier || !password) {
       return res.status(400).json({
         success: false,
@@ -15,12 +21,32 @@ router.post('/login', async (req, res) => {
       });
     }
 
+    // Tolak tipe data aneh (objek/array) dan input berukuran berlebihan
+    if (
+      typeof identifier !== 'string' ||
+      typeof password !== 'string' ||
+      identifier.length > 150 ||
+      password.length > 128
+    ) {
+      recordLoginFailure(req);
+      return res.status(401).json({
+        success: false,
+        message: INVALID_CREDENTIALS_MESSAGE
+      });
+    }
+
     const clientInfo = {
-      ip: req.ip || req.headers['x-forwarded-for'],
+      ip: req.ip,
       userAgent: req.headers['user-agent']
     };
 
-    const { employee, rawSessionToken, expiresAt } = await login(identifier, password, clientInfo);
+    const { employee, rawSessionToken, expiresAt } = await login(
+      identifier.trim(),
+      password,
+      clientInfo
+    );
+
+    resetLoginFailures(req);
 
     // Set secure persistent cookie
     res.cookie('absensi_session', rawSessionToken, {
@@ -36,9 +62,22 @@ router.post('/login', async (req, res) => {
       user: employee
     });
   } catch (err) {
-    return res.status(401).json({
+    if (err instanceof AuthError) {
+      // Hanya kegagalan kredensial yang dihitung sebagai percobaan gagal
+      if (err.message === INVALID_CREDENTIALS_MESSAGE) {
+        recordLoginFailure(req);
+      }
+      return res.status(401).json({
+        success: false,
+        message: err.message
+      });
+    }
+
+    // Error tak terduga (DB, bug): jangan bocorkan detail ke klien
+    console.error('[LOGIN_ERROR]', err);
+    return res.status(500).json({
       success: false,
-      message: err.message || 'Gagal login.'
+      message: 'Terjadi kesalahan pada server. Silakan coba lagi.'
     });
   }
 });

@@ -11,6 +11,26 @@ export const config = {
   checkOutStart: process.env.CHECK_OUT_START || "16:00:00",
   qrIntervalSeconds: 5,
   sessionMaxAgeDays: 30,
+
+  // Rate limiting login (hanya menghitung login yang gagal)
+  loginMaxAttemptsPerAccount: Math.max(
+    1,
+    parseInt(process.env.LOGIN_MAX_ATTEMPTS || "5", 10) || 5,
+  ),
+  loginMaxAttemptsPerIp: Math.max(
+    1,
+    parseInt(process.env.LOGIN_MAX_ATTEMPTS_PER_IP || "20", 10) || 20,
+  ),
+  loginWindowMs:
+    Math.max(1, parseInt(process.env.LOGIN_WINDOW_MINUTES || "15", 10) || 15) *
+    60 *
+    1000,
+
+  // Kepercayaan terhadap header X-Forwarded-For (reverse proxy / tunnel).
+  // "loopback" = percaya hanya jika koneksi datang dari mesin ini
+  // (cocok untuk cloudflared / nginx di server yang sama).
+  // Isi "false" jika server diakses langsung tanpa proxy.
+  trustProxy: process.env.TRUST_PROXY ?? "loopback",
   qrTokenRetentionDays: Math.max(
     1,
     parseInt(process.env.QR_TOKEN_RETENTION_DAYS || "3", 10) || 3,
