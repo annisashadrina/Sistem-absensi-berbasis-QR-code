@@ -3,6 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import bcrypt from 'bcryptjs';
 import { getDb } from './index.js';
+import { getLocalDateString } from '../src/utils/time.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -62,7 +63,7 @@ async function runMigration() {
 
     // Tambahkan beberapa sample attendance hari ini agar display TV langsung ada data demo
     const empRes = await db.query('SELECT id, employee_number, name FROM employees WHERE role = $1', ['EMPLOYEE']);
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getLocalDateString();
 
     const sampleAttendances = [
       { num: 'EMP001', time: '07:21:14', status: 'ON_TIME', outTime: null, outStatus: null },

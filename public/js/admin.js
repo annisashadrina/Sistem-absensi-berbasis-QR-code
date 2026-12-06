@@ -4,6 +4,27 @@
 
 let currentAttendanceData = [];
 
+const ATTENDANCE_PAGE_SIZE = 50;
+let attendancePage = 1;
+
+const LEAVE_TYPE_LABELS = {
+  SAKIT: 'Sakit',
+  IZIN: 'Izin',
+  CUTI: 'Cuti'
+};
+
+function leaveLabel(type) {
+  return LEAVE_TYPE_LABELS[type] || 'Izin';
+}
+
+function isInactiveRow(item) {
+  return Boolean(item.employee_status) && item.employee_status !== 'ACTIVE';
+}
+
+function isLeaveRow(item) {
+  return item.attendance_state === 'LEAVE' && !item.check_in_time;
+}
+
 // =========================================================
 // DOM ELEMENTS
 // =========================================================
@@ -35,6 +56,9 @@ const metricOnTime = document.getElementById('metricOnTime');
 const metricLate = document.getElementById('metricLate');
 const metricAbsent = document.getElementById('metricAbsent');
 const metricCompleted = document.getElementById('metricCompleted');
+const metricLeave = document.getElementById('metricLeave');
+const metricAbsentSub = document.getElementById('metricAbsentSub');
+const dayTypeNote = document.getElementById('dayTypeNote');
 
 
 // =========================================================
@@ -318,11 +342,41 @@ async function loadDashboardMetrics() {
     const completedCount =
       Number(m.completedCount) || 0;
 
+    const leaveCount =
+      Number(m.leaveCount) || 0;
+
+    // Dihitung server: hanya hari kerja, dikurangi yang izin/sakit/cuti
     const absentCount =
-      Math.max(
-        0,
-        totalEmployees - presentCount
-      );
+      Number(m.absentCount) || 0;
+
+    if (metricLeave) {
+      metricLeave.textContent =
+        leaveCount;
+    }
+
+    // Penjelasan jika tanggal akhir bukan hari kerja / belum terjadi
+    const dayType = data.dayType || 'WORKDAY';
+
+    if (dayTypeNote) {
+      if (dayType === 'OFF') {
+        dayTypeNote.textContent =
+          'Tanggal akhir yang dipilih bukan hari kerja (libur / akhir pekan), sehingga tidak ada karyawan yang dihitung belum absen.';
+        dayTypeNote.style.display = 'block';
+      } else if (dayType === 'FUTURE') {
+        dayTypeNote.textContent =
+          'Tanggal akhir yang dipilih belum terjadi, sehingga belum ada data kehadiran.';
+        dayTypeNote.style.display = 'block';
+      } else {
+        dayTypeNote.style.display = 'none';
+      }
+    }
+
+    if (metricAbsentSub) {
+      metricAbsentSub.textContent =
+        dayType === 'WORKDAY'
+          ? 'Belum ada record'
+          : 'Bukan hari kerja';
+    }
 
     if (metricTotal) {
       metricTotal.textContent =
@@ -367,6 +421,7 @@ async function loadDashboardMetrics() {
     if (metricLate) metricLate.textContent = '-';
     if (metricAbsent) metricAbsent.textContent = '-';
     if (metricCompleted) metricCompleted.textContent = '-';
+    if (metricLeave) metricLeave.textContent = '-';
   }
 }
 
@@ -573,12 +628,33 @@ function renderAttendanceTable(list) {
       </tr>
     `;
 
+    updateAttendancePagination(0, 1);
+
     return;
   }
 
 
+  // Paginasi sisi klien: hanya ATTENDANCE_PAGE_SIZE baris dirender sekaligus.
+  // Ekspor CSV/Excel/PDF tetap memakai seluruh data (currentAttendanceData).
+  const totalPages =
+    Math.max(1, Math.ceil(list.length / ATTENDANCE_PAGE_SIZE));
+
+  attendancePage =
+    Math.min(Math.max(1, attendancePage), totalPages);
+
+  const pageStart =
+    (attendancePage - 1) * ATTENDANCE_PAGE_SIZE;
+
+  const pageItems =
+    list.slice(pageStart, pageStart + ATTENDANCE_PAGE_SIZE);
+
+  updateAttendancePagination(list.length, totalPages);
+
   attendanceTableBody.innerHTML =
-    list.map((item, rowIndex) => {
+    pageItems.map((item, pageOffset) => {
+
+      // Indeks ke currentAttendanceData (dipakai tombol Edit/Input)
+      const rowIndex = pageStart + pageOffset;
 
       // -------------------------------------------------------
       // STATUS CHECK-IN
@@ -596,6 +672,16 @@ function renderAttendanceTable(list) {
         'BELUM ABSEN' +
         '</span>';
 
+
+      const isLeave = isLeaveRow(item);
+
+      if (isLeave) {
+        statusBadge =
+          '<span class="badge" ' +
+          'style="background:#e0f2fe;color:#0369a1;">' +
+          escapeHtml(leaveLabel(item.leave_type).toUpperCase()) +
+          '</span>';
+      }
 
       if (hasCheckedIn) {
 
@@ -663,6 +749,15 @@ function renderAttendanceTable(list) {
       }
 
 
+      if (isLeave) {
+        finalStatus =
+          '<span class="badge" ' +
+          'style="background:#e0f2fe;color:#0369a1;">' +
+          'DISETUJUI' +
+          '</span>';
+      }
+
+
       // -------------------------------------------------------
       // FORMAT JAM
       // -------------------------------------------------------
@@ -715,7 +810,9 @@ function renderAttendanceTable(list) {
               String(
                 item.name ?? '-'
               )
-            )}
+            )}${isInactiveRow(item)
+              ? ' <span class="badge" style="background:#f1f5f9;color:#64748b;font-size:0.65rem;">Nonaktif</span>'
+              : ''}
           </td>
 
           <!-- DEPARTEMEN -->
@@ -764,13 +861,15 @@ function renderAttendanceTable(list) {
 
           <!-- AKSI -->
           <td style="text-align: center;">
-            <button type="button"
+            ${isInactiveRow(item)
+              ? '<span style="color:#94a3b8;">-</span>'
+              : `<button type="button"
                     class="btn btn-sm btn-outline js-manual-edit"
                     style="padding: 4px 8px; font-size: 0.72rem; border-color: #0a3d24; color: #0a3d24; font-weight: 600;"
                     data-row-index="${rowIndex}"
                     title="${hasCheckedIn ? 'Edit absensi karyawan ini' : 'Input absensi manual karyawan ini'}">
               ${hasCheckedIn ? 'Edit' : 'Input'}
-            </button>
+            </button>`}
           </td>
 
         </tr>
@@ -784,7 +883,31 @@ function renderAttendanceTable(list) {
 // 7. APPLY FILTER
 // =========================================================
 
+function updateAttendancePagination(totalRows, totalPages) {
+  const bar = document.getElementById('attendancePagination');
+  if (!bar) return;
+
+  bar.style.display = totalRows > ATTENDANCE_PAGE_SIZE ? 'flex' : 'none';
+
+  const info = document.getElementById('attendancePageInfo');
+  if (info) {
+    info.textContent =
+      `Halaman ${attendancePage} dari ${totalPages} (${totalRows} baris)`;
+  }
+
+  const prev = document.getElementById('attendancePrevPage');
+  const next = document.getElementById('attendanceNextPage');
+  if (prev) prev.disabled = attendancePage <= 1;
+  if (next) next.disabled = attendancePage >= totalPages;
+}
+
+function changeAttendancePage(delta) {
+  attendancePage += delta;
+  renderAttendanceTable(currentAttendanceData);
+}
+
 function applyFilters() {
+  attendancePage = 1;
   loadDashboardMetrics();
   loadAttendanceTable();
 }
@@ -2412,6 +2535,30 @@ function getAttendanceStatusLabel(
 }
 
 
+/**
+ * Label status untuk ekspor, memperhitungkan izin/sakit/cuti.
+ */
+function getRowStatusLabel(item) {
+  if (isLeaveRow(item)) {
+    return leaveLabel(item.leave_type);
+  }
+  return getAttendanceStatusLabel(
+    item.check_in_status,
+    item.check_in_time
+  );
+}
+
+function getRowCheckOutLabel(item) {
+  if (isLeaveRow(item)) {
+    return '-';
+  }
+  return getCheckOutStatusLabel(
+    item.check_out_status,
+    item.check_out_time
+  );
+}
+
+
 function getCheckOutStatusLabel(
   status,
   checkOutTime
@@ -2502,10 +2649,7 @@ function exportToCSV() {
             )
           : '-',
 
-        getAttendanceStatusLabel(
-          item.check_in_status,
-          item.check_in_time
-        ),
+        getRowStatusLabel(item),
 
         item.check_out_time
           ? formatAttendanceTime(
@@ -2513,10 +2657,7 @@ function exportToCSV() {
             )
           : '-',
 
-        getCheckOutStatusLabel(
-          item.check_out_status,
-          item.check_out_time
-        )
+        getRowCheckOutLabel(item)
 
       ]
     );
@@ -2707,10 +2848,7 @@ function exportToPDF() {
             )
           : '-',
 
-        getAttendanceStatusLabel(
-          item.check_in_status,
-          item.check_in_time
-        ),
+        getRowStatusLabel(item),
 
         item.check_out_time
           ? formatAttendanceTime(
@@ -2718,10 +2856,7 @@ function exportToPDF() {
             )
           : '-',
 
-        getCheckOutStatusLabel(
-          item.check_out_status,
-          item.check_out_time
-        )
+        getRowCheckOutLabel(item)
 
       ]
     );
@@ -2841,10 +2976,7 @@ function exportToExcel() {
             )
           : '-',
 
-        getAttendanceStatusLabel(
-          item.check_in_status,
-          item.check_in_time
-        ),
+        getRowStatusLabel(item),
 
         item.check_out_time
           ? formatAttendanceTime(
@@ -2852,10 +2984,7 @@ function exportToExcel() {
             )
           : '-',
 
-        getCheckOutStatusLabel(
-          item.check_out_status,
-          item.check_out_time
-        )
+        getRowCheckOutLabel(item)
 
       ]
     );

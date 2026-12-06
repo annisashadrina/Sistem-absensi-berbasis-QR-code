@@ -1,25 +1,47 @@
 import { getDb } from '../../db/index.js';
 import config from '../config.js';
-import { validateQrToken, markTokenAsUsed } from './qrService.js';
+import { validateQrToken, markTokenAsUsed, releaseToken } from './qrService.js';
+
+import { getLocalDateString, getLocalTimeString } from '../utils/time.js';
+
+// Diekspor ulang agar import lama (mis. dari routes/admin.js) tetap berfungsi.
+export { getLocalDateString, getLocalTimeString };
 
 /**
- * Format Date object to YYYY-MM-DD
+ * Ambil karyawan aktif atau lempar error yang aman ditampilkan.
  */
-export function getLocalDateString(date = new Date()) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
+async function getActiveEmployee(db, employeeId) {
+  const empRes = await db.query('SELECT * FROM employees WHERE id = $1', [employeeId]);
+  if (empRes.rows.length === 0) {
+    throw new Error('Data karyawan tidak ditemukan.');
+  }
+  const employee = empRes.rows[0];
+  if (employee.status !== 'ACTIVE') {
+    throw new Error('Status akun karyawan tidak aktif.');
+  }
+  return employee;
 }
 
 /**
- * Format Date object to HH:mm:ss
+ * Validasi QR lalu "klaim" token secara atomik (single-use).
+ * Dua scan bersamaan pada token yang sama: hanya satu yang berhasil.
  */
-export function getLocalTimeString(date = new Date()) {
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  const seconds = String(date.getSeconds()).padStart(2, '0');
-  return `${hours}:${minutes}:${seconds}`;
+async function validateAndClaimToken(db, employeeId, qrToken, type, clientInfo) {
+  const qrValidation = await validateQrToken(qrToken, type);
+  if (!qrValidation.valid) {
+    await db.query(`
+      INSERT INTO audit_logs (employee_id, action, ip_address, user_agent, metadata)
+      VALUES ($1, 'INVALID_QR', $2, $3, $4)
+    `, [employeeId, clientInfo.ip || null, clientInfo.userAgent || null, JSON.stringify({ reason: qrValidation.reason, token: qrToken })]);
+
+    throw new Error(qrValidation.reason);
+  }
+
+  const claimed = await markTokenAsUsed(qrValidation.tokenId);
+  if (!claimed) {
+    throw new Error('Token QR ini sudah pernah digunakan (Single-Use Token).');
+  }
+  return qrValidation.tokenId;
 }
 
 /**
@@ -32,80 +54,64 @@ export async function processCheckIn(employeeId, qrToken, clientInfo = {}) {
   const timeStr = getLocalTimeString(serverNow);
 
   // 1. Cek Karyawan
-  const empRes = await db.query('SELECT * FROM employees WHERE id = $1', [employeeId]);
-  if (empRes.rows.length === 0) {
-    throw new Error('Data karyawan tidak ditemukan.');
-  }
-  const employee = empRes.rows[0];
-  if (employee.status !== 'ACTIVE') {
-    throw new Error('Status akun karyawan tidak aktif.');
-  }
+  const employee = await getActiveEmployee(db, employeeId);
 
-  // 2. Validasi Token QR
-  const qrValidation = await validateQrToken(qrToken, 'CHECK_IN');
-  if (!qrValidation.valid) {
-    await db.query(`
-      INSERT INTO audit_logs (employee_id, action, ip_address, user_agent, metadata)
-      VALUES ($1, 'INVALID_QR', $2, $3, $4)
-    `, [employeeId, clientInfo.ip || null, clientInfo.userAgent || null, JSON.stringify({ reason: qrValidation.reason, token: qrToken })]);
+  // 2. Validasi + klaim token QR (atomik)
+  const tokenId = await validateAndClaimToken(db, employeeId, qrToken, 'CHECK_IN', clientInfo);
 
-    throw new Error(qrValidation.reason);
-  }
+  let recorded = false;
+  try {
+    // 3. Tentukan status ketepatan waktu (Batas CHECK_IN_LIMIT)
+    const status = timeStr <= config.checkInLimit ? 'ON_TIME' : 'LATE';
 
-  // 3. Cek apakah karyawan sudah check-in hari ini
-  const checkExisting = await db.query(`
-    SELECT * FROM attendance 
-    WHERE employee_id = $1 AND attendance_date = $2
-  `, [employeeId, todayStr]);
+    // 4. Simpan record. ON CONFLICT mencegah dobel check-in walau scan bersamaan.
+    const result = await db.query(`
+      INSERT INTO attendance (employee_id, attendance_date, check_in_time, check_in_status)
+      VALUES ($1, $2, $3, $4)
+      ON CONFLICT (employee_id, attendance_date) DO NOTHING
+      RETURNING *
+    `, [employeeId, todayStr, timeStr, status]);
 
-  if (checkExisting.rows.length > 0) {
-    await db.query(`
-      INSERT INTO audit_logs (employee_id, action, ip_address, user_agent, metadata)
-      VALUES ($1, 'DUPLICATE_ATTENDANCE', $2, $3, $4)
-    `, [employeeId, clientInfo.ip || null, clientInfo.userAgent || null, JSON.stringify({ attempt: 'CHECK_IN' })]);
+    if (result.rows.length === 0) {
+      await db.query(`
+        INSERT INTO audit_logs (employee_id, action, ip_address, user_agent, metadata)
+        VALUES ($1, 'DUPLICATE_ATTENDANCE', $2, $3, $4)
+      `, [employeeId, clientInfo.ip || null, clientInfo.userAgent || null, JSON.stringify({ attempt: 'CHECK_IN' })]);
 
-    throw new Error('Anda sudah melakukan absensi masuk hari ini.');
-  }
-
-  // 4. Tentukan status ketepatan waktu (Batas 08:00:00)
-  const status = timeStr <= config.checkInLimit ? 'ON_TIME' : 'LATE';
-
-  // 5. Simpan record absensi
-  const insertQuery = `
-    INSERT INTO attendance (employee_id, attendance_date, check_in_time, check_in_status)
-    VALUES ($1, $2, $3, $4)
-    RETURNING *
-  `;
-  const result = await db.query(insertQuery, [employeeId, todayStr, timeStr, status]);
-  const attendance = result.rows[0];
-
-  // 6. Tandai token QR sebagai USED (Single-Use Token)
-  await markTokenAsUsed(qrValidation.tokenId);
-
-  // 7. Catat audit log
-  await db.query(`
-    INSERT INTO audit_logs (employee_id, action, ip_address, user_agent, metadata)
-    VALUES ($1, 'CHECK_IN', $2, $3, $4)
-  `, [employeeId, clientInfo.ip || null, clientInfo.userAgent || null, JSON.stringify({ time: timeStr, status })]);
-
-  const motivationMessage = status === 'ON_TIME'
-    ? `Selamat bekerja, ${employee.name}! Absensi masuk berhasil dicatat pukul ${timeStr} (Tepat Waktu). Semangat beraktivitas dan berikan yang terbaik hari ini! 🌟💼`
-    : `Absensi masuk berhasil dicatat pukul ${timeStr} (Terlambat). Tetap semangat bekerja dan berikan yang terbaik hari ini! 💪`;
-
-  return {
-    success: true,
-    message: motivationMessage,
-    attendance: {
-      id: attendance.id,
-      employee_id: employee.id,
-      employee_name: employee.name,
-      employee_number: employee.employee_number,
-      attendance_date: todayStr,
-      check_in_time: timeStr,
-      status: status,
-      is_late: status === 'LATE'
+      throw new Error('Anda sudah melakukan absensi masuk hari ini.');
     }
-  };
+    recorded = true;
+    const attendance = result.rows[0];
+
+    // 5. Catat audit log
+    await db.query(`
+      INSERT INTO audit_logs (employee_id, action, ip_address, user_agent, metadata)
+      VALUES ($1, 'CHECK_IN', $2, $3, $4)
+    `, [employeeId, clientInfo.ip || null, clientInfo.userAgent || null, JSON.stringify({ time: timeStr, status })]);
+
+    const motivationMessage = status === 'ON_TIME'
+      ? `Selamat bekerja, ${employee.name}! Absensi masuk berhasil dicatat pukul ${timeStr} (Tepat Waktu). Semangat beraktivitas dan berikan yang terbaik hari ini! 🌟💼`
+      : `Absensi masuk berhasil dicatat pukul ${timeStr} (Terlambat). Tetap semangat bekerja dan berikan yang terbaik hari ini! 💪`;
+
+    return {
+      success: true,
+      message: motivationMessage,
+      attendance: {
+        id: attendance.id,
+        employee_id: employee.id,
+        employee_name: employee.name,
+        employee_number: employee.employee_number,
+        attendance_date: todayStr,
+        check_in_time: timeStr,
+        status: status,
+        is_late: status === 'LATE'
+      }
+    };
+  } catch (err) {
+    // Absensi gagal tercatat -> kembalikan token agar bisa dipakai lagi
+    if (!recorded) await releaseToken(tokenId).catch(() => {});
+    throw err;
+  }
 }
 
 /**
@@ -118,82 +124,72 @@ export async function processCheckOut(employeeId, qrToken, clientInfo = {}) {
   const timeStr = getLocalTimeString(serverNow);
 
   // 1. Cek Karyawan
-  const empRes = await db.query('SELECT * FROM employees WHERE id = $1', [employeeId]);
-  if (empRes.rows.length === 0) {
-    throw new Error('Data karyawan tidak ditemukan.');
-  }
-  const employee = empRes.rows[0];
-  if (employee.status !== 'ACTIVE') {
-    throw new Error('Status akun karyawan tidak aktif.');
-  }
+  const employee = await getActiveEmployee(db, employeeId);
 
-  // 2. Cek jam server: Absen pulang baru tersedia mulai pukul 16:00:00
+  // 2. Absen pulang baru tersedia mulai CHECK_OUT_START (default 16:00:00)
   if (timeStr < config.checkOutStart) {
     throw new Error(`Absensi pulang belum tersedia. Layanan absensi pulang baru dibuka mulai pukul ${config.checkOutStart.substring(0, 5)}.`);
   }
 
-  // 3. Validasi Token QR
-  const qrValidation = await validateQrToken(qrToken, 'CHECK_OUT');
-  if (!qrValidation.valid) {
+  // 3. Validasi + klaim token QR (atomik)
+  const tokenId = await validateAndClaimToken(db, employeeId, qrToken, 'CHECK_OUT', clientInfo);
+
+  let recorded = false;
+  try {
+    // 4. Sudah check-in hari ini?
+    const checkExisting = await db.query(`
+      SELECT * FROM attendance
+      WHERE employee_id = $1 AND attendance_date = $2
+    `, [employeeId, todayStr]);
+
+    if (checkExisting.rows.length === 0) {
+      throw new Error('Anda belum melakukan absensi masuk hari ini. Absensi pulang ditolak.');
+    }
+    const existingAttendance = checkExisting.rows[0];
+
+    if (existingAttendance.check_out_time) {
+      throw new Error('Anda sudah melakukan absensi pulang hari ini.');
+    }
+
+    // 5. Update atomik: hanya jika check-out masih kosong
+    const result = await db.query(`
+      UPDATE attendance
+      SET check_out_time = $1, check_out_status = 'COMPLETED', updated_at = CURRENT_TIMESTAMP
+      WHERE id = $2 AND check_out_time IS NULL
+      RETURNING *
+    `, [timeStr, existingAttendance.id]);
+
+    if (result.rows.length === 0) {
+      throw new Error('Anda sudah melakukan absensi pulang hari ini.');
+    }
+    recorded = true;
+    const attendance = result.rows[0];
+
+    // 6. Catat audit log
     await db.query(`
       INSERT INTO audit_logs (employee_id, action, ip_address, user_agent, metadata)
-      VALUES ($1, 'INVALID_QR', $2, $3, $4)
-    `, [employeeId, clientInfo.ip || null, clientInfo.userAgent || null, JSON.stringify({ reason: qrValidation.reason, token: qrToken })]);
+      VALUES ($1, 'CHECK_OUT', $2, $3, $4)
+    `, [employeeId, clientInfo.ip || null, clientInfo.userAgent || null, JSON.stringify({ time: timeStr, status: 'COMPLETED' })]);
 
-    throw new Error(qrValidation.reason);
+    return {
+      success: true,
+      message: `Absensi pulang berhasil dicatat pada pukul ${timeStr}. Terima kasih banyak atas dedikasi dan kerja keras Anda hari ini! Selamat beristirahat dan hati-hati di jalan. 🏡✨`,
+      attendance: {
+        id: attendance.id,
+        employee_id: employee.id,
+        employee_name: employee.name,
+        employee_number: employee.employee_number,
+        attendance_date: todayStr,
+        check_in_time: attendance.check_in_time,
+        check_in_status: attendance.check_in_status,
+        check_out_time: timeStr,
+        status: 'COMPLETED'
+      }
+    };
+  } catch (err) {
+    if (!recorded) await releaseToken(tokenId).catch(() => {});
+    throw err;
   }
-
-  // 4. Cek apakah karyawan sudah check-in hari ini
-  const checkExisting = await db.query(`
-    SELECT * FROM attendance 
-    WHERE employee_id = $1 AND attendance_date = $2
-  `, [employeeId, todayStr]);
-
-  if (checkExisting.rows.length === 0) {
-    throw new Error('Anda belum melakukan absensi masuk hari ini. Absensi pulang ditolak.');
-  }
-
-  const existingAttendance = checkExisting.rows[0];
-
-  // 5. Cek apakah karyawan sudah pernah check-out hari ini
-  if (existingAttendance.check_out_time) {
-    throw new Error('Anda sudah melakukan absensi pulang hari ini.');
-  }
-
-  // 6. Update attendance record
-  const updateQuery = `
-    UPDATE attendance
-    SET check_out_time = $1, check_out_status = 'COMPLETED', updated_at = CURRENT_TIMESTAMP
-    WHERE id = $2
-    RETURNING *
-  `;
-  const result = await db.query(updateQuery, [timeStr, existingAttendance.id]);
-  const attendance = result.rows[0];
-
-  // 7. Tandai token QR sebagai USED
-  await markTokenAsUsed(qrValidation.tokenId);
-
-  // 8. Catat audit log
-  await db.query(`
-    INSERT INTO audit_logs (employee_id, action, ip_address, user_agent, metadata)
-    VALUES ($1, 'CHECK_OUT', $2, $3, $4)
-  `, [employeeId, clientInfo.ip || null, clientInfo.userAgent || null, JSON.stringify({ time: timeStr, status: 'COMPLETED' })]);
-
-  return {
-    success: true,
-    message: `Absensi pulang berhasil dicatat pada pukul ${timeStr}. Terima kasih banyak atas dedikasi dan kerja keras Anda hari ini! Selamat beristirahat dan hati-hati di jalan. 🏡✨`,
-    attendance: {
-      id: attendance.id,
-      employee_id: employee.id,
-      employee_name: employee.name,
-      employee_number: employee.employee_number,
-      attendance_date: todayStr,
-      check_in_time: attendance.check_in_time,
-      check_in_status: attendance.check_in_status,
-      check_out_time: timeStr,
-      status: 'COMPLETED'
-    }
-  };
 }
 
 /**

@@ -45,6 +45,15 @@ app.use("/api/admin", adminRouter);
 app.use("/api/admin/employees", adminEmployeesRouter);
 app.use("/api/admin/leave", adminLeaveRouter);
 
+// Endpoint /api/* yang tidak ada -> 404 JSON (bukan halaman HTML)
+app.use("/api", (req, res) => {
+  res.status(404).json({
+    success: false,
+    error: "NOT_FOUND",
+    message: "Endpoint tidak ditemukan."
+  });
+});
+
 // Static files directory
 const publicDir = path.resolve(__dirname, "../public");
 

@@ -91,7 +91,13 @@
         <div class="stat-card absent">
           <span class="stat-title">BELUM ABSEN</span>
           <span id="metricAbsent" class="stat-value font-mono" style="color: #B91C1C;">0</span>
-          <span class="stat-sub">Belum ada record</span>
+          <span id="metricAbsentSub" class="stat-sub">Belum ada record</span>
+        </div>
+
+        <div class="stat-card leave">
+          <span class="stat-title">IZIN / SAKIT / CUTI</span>
+          <span id="metricLeave" class="stat-value font-mono" style="color: #0369A1;">0</span>
+          <span class="stat-sub">Pengajuan disetujui</span>
         </div>
 
         <div class="stat-card completed">
@@ -100,6 +106,8 @@
           <span class="stat-sub">Check-out &ge; 16:00</span>
         </div>
       </div>
+
+      <p id="dayTypeNote" style="display: none; font-size: 0.82rem; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px;"></p>
 
       <p style="font-size: 0.82rem; color: #64748b; margin-bottom: 10px;">
         Ringkasan metrik mengikuti tanggal akhir yang dipilih. Tabel di bawah menampilkan data sesuai rentang tanggal.
@@ -132,6 +140,7 @@
               <option value="LATE">Terlambat (LATE)</option>
               <option value="COMPLETED">Sudah Pulang (COMPLETED)</option>
               <option value="ABSENT">Belum Absen (ABSENT)</option>
+              <option value="LEAVE">Izin / Sakit / Cuti (LEAVE)</option>
             </select>
           </div>
 
@@ -189,12 +198,18 @@
             </thead>
             <tbody id="attendanceTableBody">
               <tr>
-                <td colspan="9" style="text-align: center; color: #94a3b8; padding: 28px;">
+                <td colspan="10" style="text-align: center; color: #94a3b8; padding: 28px;">
                   Memuat data absensi...
                 </td>
               </tr>
             </tbody>
           </table>
+        </div>
+
+        <div id="attendancePagination" style="display: none; justify-content: space-between; align-items: center; padding: 16px 4px 4px;">
+          <button type="button" id="attendancePrevPage" class="btn btn-outline" onclick="changeAttendancePage(-1)" disabled>&larr; Sebelumnya</button>
+          <span id="attendancePageInfo" style="font-size: 0.85rem; color: #64748b;">Halaman 1</span>
+          <button type="button" id="attendanceNextPage" class="btn btn-outline" onclick="changeAttendancePage(1)" disabled>Berikutnya &rarr;</button>
         </div>
       </div>
     </div>

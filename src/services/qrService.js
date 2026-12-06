@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import QRCode from 'qrcode';
 import { getDb } from '../../db/index.js';
 import config from '../config.js';
+import { getLocalTimeString } from '../utils/time.js';
 
 let currentSlotCache = {
   slot: 0,
@@ -17,12 +18,8 @@ let currentSlotCache = {
  * Mulai 16:00:00 -> CHECK_OUT
  */
 export function determineQrType(date = new Date()) {
-  const hours = date.getHours();
-  const minutes = date.getMinutes();
-  const seconds = date.getSeconds();
-  const timeStr = `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
-  
-  return timeStr >= config.checkOutStart ? 'CHECK_OUT' : 'CHECK_IN';
+  // Memakai zona waktu aplikasi, bukan zona waktu mesin server
+  return getLocalTimeString(date) >= config.checkOutStart ? 'CHECK_OUT' : 'CHECK_IN';
 }
 
 /**
@@ -142,14 +139,31 @@ export async function validateQrToken(tokenPlain, expectedType) {
 }
 
 /**
- * Tandai token sebagai telah dipakai (used)
+ * Klaim token secara atomik (single-use).
+ * Mengembalikan true hanya jika token MASIH aktif dan baru saja ditandai USED;
+ * false jika sudah dipakai oleh scan lain (mencegah race condition).
  */
 export async function markTokenAsUsed(tokenId) {
   const db = await getDb();
+  const result = await db.query(`
+    UPDATE qr_tokens
+    SET status = 'USED', used_at = CURRENT_TIMESTAMP
+    WHERE id = $1 AND status = 'ACTIVE' AND used_at IS NULL
+    RETURNING id
+  `, [tokenId]);
+  return result.rows.length > 0;
+}
+
+/**
+ * Kembalikan token ke ACTIVE bila absensi ternyata gagal tercatat
+ * (mis. karyawan scan dua kali), supaya token tidak hangus sia-sia.
+ */
+export async function releaseToken(tokenId) {
+  const db = await getDb();
   await db.query(`
-    UPDATE qr_tokens 
-    SET status = 'USED', used_at = CURRENT_TIMESTAMP 
-    WHERE id = $1
+    UPDATE qr_tokens
+    SET status = 'ACTIVE', used_at = NULL
+    WHERE id = $1 AND status = 'USED'
   `, [tokenId]);
 }
 
@@ -157,5 +171,6 @@ export default {
   determineQrType,
   getCurrentQr,
   validateQrToken,
-  markTokenAsUsed
+  markTokenAsUsed,
+  releaseToken
 };

@@ -2,6 +2,7 @@ import express from 'express';
 import { requireAuth } from '../middlewares/authMiddleware.js';
 import { processCheckIn, processCheckOut, processUnifiedScan, getEmployeeTodayStatus, getLocalDateString } from '../services/attendanceService.js';
 import { getDb } from '../../db/index.js';
+import { safeMessage } from '../utils/clientError.js';
 
 const router = express.Router();
 
@@ -13,7 +14,7 @@ const router = express.Router();
 router.post('/scan', requireAuth, async (req, res) => {
   try {
     const { token } = req.body;
-    if (!token) {
+    if (!token || typeof token !== 'string' || token.length > 256) {
       return res.status(400).json({
         success: false,
         message: 'Token QR tidak ditemukan dalam request.'
@@ -37,7 +38,7 @@ router.post('/scan', requireAuth, async (req, res) => {
   } catch (err) {
     return res.status(400).json({
       success: false,
-      message: err.message || 'Gagal memproses absensi.'
+      message: safeMessage(err, 'Gagal memproses absensi. Silakan coba lagi.')
     });
   }
 });
@@ -49,7 +50,7 @@ router.post('/scan', requireAuth, async (req, res) => {
 router.post('/check-in', requireAuth, async (req, res) => {
   try {
     const { token } = req.body;
-    if (!token) {
+    if (!token || typeof token !== 'string' || token.length > 256) {
       return res.status(400).json({
         success: false,
         message: 'Token QR tidak ditemukan dalam request.'
@@ -73,7 +74,7 @@ router.post('/check-in', requireAuth, async (req, res) => {
   } catch (err) {
     return res.status(400).json({
       success: false,
-      message: err.message || 'Gagal memproses absensi masuk.'
+      message: safeMessage(err, 'Gagal memproses absensi masuk. Silakan coba lagi.')
     });
   }
 });
@@ -85,7 +86,7 @@ router.post('/check-in', requireAuth, async (req, res) => {
 router.post('/check-out', requireAuth, async (req, res) => {
   try {
     const { token } = req.body;
-    if (!token) {
+    if (!token || typeof token !== 'string' || token.length > 256) {
       return res.status(400).json({
         success: false,
         message: 'Token QR tidak ditemukan dalam request.'
@@ -107,7 +108,7 @@ router.post('/check-out', requireAuth, async (req, res) => {
   } catch (err) {
     return res.status(400).json({
       success: false,
-      message: err.message || 'Gagal memproses absensi pulang.'
+      message: safeMessage(err, 'Gagal memproses absensi pulang. Silakan coba lagi.')
     });
   }
 });
@@ -123,9 +124,10 @@ router.get('/today', requireAuth, async (req, res) => {
       data: status
     });
   } catch (err) {
+    console.error('[ATTENDANCE_TODAY_ERROR]', err);
     return res.status(500).json({
       success: false,
-      message: 'Gagal memuat status kehadiran: ' + err.message
+      message: 'Gagal memuat status kehadiran.'
     });
   }
 });
@@ -150,9 +152,10 @@ router.get('/history', requireAuth, async (req, res) => {
       data: result.rows
     });
   } catch (err) {
+    console.error('[ATTENDANCE_HISTORY_ERROR]', err);
     return res.status(500).json({
       success: false,
-      message: 'Gagal memuat riwayat kehadiran: ' + err.message
+      message: 'Gagal memuat riwayat kehadiran.'
     });
   }
 });

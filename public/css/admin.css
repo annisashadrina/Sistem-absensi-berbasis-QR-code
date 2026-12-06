@@ -80,6 +80,7 @@ body.admin-body {
 .stat-card.late::before { background: #F59E0B; }
 .stat-card.absent::before { background: #EF4444; }
 .stat-card.completed::before { background: #6366F1; }
+.stat-card.leave::before { background: #0EA5E9; }
 
 .stat-title {
   font-size: 0.8rem;

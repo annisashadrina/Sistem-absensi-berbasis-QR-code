@@ -18,9 +18,10 @@ router.get('/current', async (req, res) => {
       data: qrData
     });
   } catch (err) {
+    console.error('[QR_ERROR]', err);
     return res.status(500).json({
       success: false,
-      message: 'Gagal menghasilkan token QR: ' + err.message
+      message: 'Gagal menghasilkan token QR.'
     });
   }
 });
@@ -40,7 +41,7 @@ router.get('/live-display', async (req, res) => {
     return res.json({
       success: true,
       serverTime: now.toISOString(),
-      displayDate: now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+      displayDate: now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: config.timezone }),
       config: {
         officeName: config.officeName,
         checkInLimit: config.checkInLimit,
@@ -51,9 +52,10 @@ router.get('/live-display', async (req, res) => {
       liveFeed
     });
   } catch (err) {
+    console.error('[DISPLAY_ERROR]', err);
     return res.status(500).json({
       success: false,
-      message: 'Gagal memuat data display: ' + err.message
+      message: 'Gagal memuat data display.'
     });
   }
 });

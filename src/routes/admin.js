@@ -1,8 +1,16 @@
 import express from 'express';
 import { requireAdmin } from '../middlewares/authMiddleware.js';
 import { getDb } from '../../db/index.js';
-import { getLocalDateString } from '../services/attendanceService.js';
+import { getLocalDateString, isWorkingDay } from '../utils/time.js';
 import config from '../config.js';
+
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+// Menentukan jenis hari: FUTURE (belum terjadi), OFF (non-kerja/libur), WORKDAY
+function getDayType(dateStr) {
+  if (dateStr > getLocalDateString(new Date())) return 'FUTURE';
+  return isWorkingDay(dateStr) ? 'WORKDAY' : 'OFF';
+}
 
 const router = express.Router();
 
@@ -15,128 +23,82 @@ router.use(requireAdmin);
 router.get('/dashboard', async (req, res) => {
   try {
     const db = await getDb();
-    const dateStr =
-      req.query.date || getLocalDateString(new Date());
+    const dateStr = req.query.date || getLocalDateString(new Date());
 
-    // =========================================================
-    // 1. TOTAL KARYAWAN AKTIF
-    // =========================================================
-    // Total selalu berdasarkan jumlah karyawan aktif,
-    // BUKAN jumlah record attendance.
-    const empCountRes = await db.query(`
-      SELECT COUNT(*) AS total
-      FROM employees
-      WHERE role = 'EMPLOYEE'
-        AND status = 'ACTIVE'
-    `);
+    if (
+      typeof dateStr !== 'string' ||
+      !DATE_ONLY_RE.test(dateStr) ||
+      Number.isNaN(new Date(`${dateStr}T00:00:00.000Z`).getTime()) ||
+      new Date(`${dateStr}T00:00:00.000Z`).toISOString().slice(0, 10) !== dateStr
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Format tanggal tidak valid. Gunakan YYYY-MM-DD.'
+      });
+    }
 
-    const totalEmployees = parseInt(
-      empCountRes.rows[0].total,
-      10
-    );
-
-    // =========================================================
-    // 2. STATISTIK KEHADIRAN
-    // =========================================================
-    // Menggunakan employees sebagai tabel utama.
-    // Dengan LEFT JOIN, karyawan yang belum absen tetap
-    // dihitung dan tetap bisa diketahui statusnya.
-    const attStatsRes = await db.query(
+    // Karyawan aktif = tabel utama. LEFT JOIN attendance agar yang belum absen
+    // tetap terhitung, dan LEFT JOIN LATERAL izin yang sudah DISETUJUI.
+    const statsRes = await db.query(
       `
       SELECT
-        COUNT(*) AS total_employees,
-
-        COUNT(
-          CASE
-            WHEN a.check_in_time IS NOT NULL
-            THEN 1
-          END
-        ) AS present_count,
-
-        COUNT(
-          CASE
-            WHEN a.check_in_time IS NOT NULL
-             AND a.check_in_status = 'ON_TIME'
-            THEN 1
-          END
-        ) AS on_time_count,
-
-        COUNT(
-          CASE
-            WHEN a.check_in_time IS NOT NULL
-             AND a.check_in_status = 'LATE'
-            THEN 1
-          END
-        ) AS late_count,
-
-        COUNT(
-          CASE
-            WHEN a.check_out_time IS NOT NULL
-            THEN 1
-          END
-        ) AS completed_count
-
+        COUNT(*)::int AS total_employees,
+        COUNT(a.check_in_time)::int AS present_count,
+        COUNT(CASE WHEN a.check_in_time IS NOT NULL
+                    AND a.check_in_status = 'ON_TIME' THEN 1 END)::int AS on_time_count,
+        COUNT(CASE WHEN a.check_in_time IS NOT NULL
+                    AND a.check_in_status = 'LATE' THEN 1 END)::int AS late_count,
+        COUNT(a.check_out_time)::int AS completed_count,
+        COUNT(CASE WHEN a.check_in_time IS NULL
+                    AND lv.id IS NOT NULL THEN 1 END)::int AS leave_count
       FROM employees e
-
       LEFT JOIN attendance a
         ON a.employee_id = e.id
        AND a.attendance_date = $1::date
-
+      LEFT JOIN LATERAL (
+        SELECT l.id
+        FROM leave_requests l
+        WHERE l.employee_id = e.id
+          AND l.status = 'APPROVED'
+          AND $1::date BETWEEN l.start_date AND l.end_date
+        LIMIT 1
+      ) lv ON TRUE
       WHERE e.role = 'EMPLOYEE'
         AND e.status = 'ACTIVE'
       `,
       [dateStr]
     );
 
-    const stats = attStatsRes.rows[0];
+    const stats = statsRes.rows[0];
+    const totalEmployees = Number(stats.total_employees) || 0;
+    const presentCount = Number(stats.present_count) || 0;
+    const leaveCount = Number(stats.leave_count) || 0;
 
-    const presentCount = parseInt(
-      stats.present_count,
-      10
-    );
-
-    const onTimeCount = parseInt(
-      stats.on_time_count,
-      10
-    );
-
-    const lateCount = parseInt(
-      stats.late_count,
-      10
-    );
-
-    const completedCount = parseInt(
-      stats.completed_count,
-      10
-    );
-
-    // Yang belum absen = total karyawan aktif
-    // dikurangi karyawan yang sudah check-in.
-    const absentCount = Math.max(
-      0,
-      totalEmployees - presentCount
-    );
+    // "Belum absen" hanya bermakna pada HARI KERJA yang sudah/sedang berjalan.
+    // Hari libur, hari non-kerja, dan tanggal mendatang -> 0.
+    const dayType = getDayType(dateStr);
+    const absentCount =
+      dayType === 'WORKDAY'
+        ? Math.max(0, totalEmployees - presentCount - leaveCount)
+        : 0;
 
     return res.json({
       success: true,
       date: dateStr,
-
+      dayType,
       metrics: {
         totalEmployees,
         presentCount,
-        onTimeCount,
-        lateCount,
+        onTimeCount: Number(stats.on_time_count) || 0,
+        lateCount: Number(stats.late_count) || 0,
+        leaveCount,
         absentCount,
-        completedCount
+        completedCount: Number(stats.completed_count) || 0
       }
     });
 
   } catch (err) {
-    console.error(
-      'Gagal memuat metrik dashboard:',
-      err
-    );
-
+    console.error('Gagal memuat metrik dashboard:', err);
     return res.status(500).json({
       success: false,
       message: 'Gagal memuat metrik dashboard.'
@@ -290,7 +252,8 @@ router.get('/attendance', async (req, res) => {
       'ON_TIME',
       'LATE',
       'COMPLETED',
-      'ABSENT'
+      'ABSENT',
+      'LEAVE'
     ];
 
     if (
@@ -356,7 +319,10 @@ router.get('/attendance', async (req, res) => {
         a.check_in_status,
 
         a.check_out_time,
-        a.check_out_status
+        a.check_out_status,
+
+        lv.leave_type,
+        lv.id AS leave_id
 
       FROM employees e
 
@@ -374,8 +340,20 @@ router.get('/attendance', async (req, res) => {
        AND a.attendance_date =
            calendar.attendance_date::date
 
+      LEFT JOIN LATERAL (
+        SELECT l.id, l.leave_type
+        FROM leave_requests l
+        WHERE l.employee_id = e.id
+          AND l.status = 'APPROVED'
+          AND calendar.attendance_date::date
+              BETWEEN l.start_date AND l.end_date
+        LIMIT 1
+      ) lv ON TRUE
+
+      -- Karyawan aktif selalu tampil. Karyawan NONAKTIF tetap tampil
+      -- pada tanggal di mana ia punya data absensi (riwayat tidak hilang).
       WHERE e.role = 'EMPLOYEE'
-        AND e.status = 'ACTIVE'
+        AND (e.status = 'ACTIVE' OR a.id IS NOT NULL)
     `;
 
     const params = [
@@ -413,36 +391,6 @@ router.get('/attendance', async (req, res) => {
     }
 
     // =========================================================
-    // FILTER STATUS
-    // =========================================================
-    if (statusFilter === 'ABSENT') {
-
-      // Belum mempunyai record attendance
-      // atau belum melakukan check-in.
-      query += `
-        AND a.check_in_time IS NULL
-      `;
-
-    } else if (statusFilter === 'ON_TIME') {
-
-      query += `
-        AND a.check_in_status = 'ON_TIME'
-      `;
-
-    } else if (statusFilter === 'LATE') {
-
-      query += `
-        AND a.check_in_status = 'LATE'
-      `;
-
-    } else if (statusFilter === 'COMPLETED') {
-
-      query += `
-        AND a.check_out_time IS NOT NULL
-      `;
-    }
-
-    // =========================================================
     // URUTAN DATA
     // =========================================================
     query += `
@@ -457,10 +405,42 @@ router.get('/attendance', async (req, res) => {
       params
     );
 
+    // ---------------------------------------------------------
+    // TURUNKAN STATUS KEHADIRAN PER BARIS
+    // ---------------------------------------------------------
+    //  PRESENT : punya check-in
+    //  LEAVE   : tanpa check-in, tetapi ada izin/sakit/cuti DISETUJUI
+    //  ABSENT  : hari kerja (sudah/sedang berjalan), tanpa check-in & izin
+    //  OFF     : bukan hari kerja / libur  -> baris disembunyikan
+    //  FUTURE  : tanggal belum terjadi     -> baris disembunyikan
+    const rows = [];
+
+    for (const row of result.rows) {
+      let state;
+
+      if (row.check_in_time) {
+        state = 'PRESENT';
+      } else if (row.leave_type) {
+        state = 'LEAVE';
+      } else {
+        const dayType = getDayType(row.attendance_date);
+        if (dayType !== 'WORKDAY') continue;
+        state = 'ABSENT';
+      }
+
+      if (statusFilter === 'ON_TIME' && !(state === 'PRESENT' && row.check_in_status === 'ON_TIME')) continue;
+      if (statusFilter === 'LATE' && !(state === 'PRESENT' && row.check_in_status === 'LATE')) continue;
+      if (statusFilter === 'COMPLETED' && !row.check_out_time) continue;
+      if (statusFilter === 'ABSENT' && state !== 'ABSENT') continue;
+      if (statusFilter === 'LEAVE' && state !== 'LEAVE') continue;
+
+      rows.push({ ...row, attendance_state: state });
+    }
+
     return res.json({
       success: true,
-      count: result.rows.length,
-      data: result.rows
+      count: rows.length,
+      data: rows
     });
 
   } catch (err) {
@@ -650,9 +630,7 @@ router.post('/attendance/manual', async (req, res) => {
     }
 
     // Tolak tanggal di masa depan (toleransi 1 hari untuk selisih zona waktu server)
-    const limitDate = new Date();
-    limitDate.setDate(limitDate.getDate() + 1);
-    if (attendanceDate > getLocalDateString(limitDate)) {
+    if (attendanceDate > getLocalDateString(new Date(Date.now() + 24 * 60 * 60 * 1000))) {
       return fail(400, 'Tanggal absensi tidak boleh di masa depan.');
     }
 
