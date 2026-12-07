@@ -80,7 +80,7 @@ body.admin-body {
 .stat-card.late::before { background: #F59E0B; }
 .stat-card.absent::before { background: #EF4444; }
 .stat-card.completed::before { background: #6366F1; }
-.stat-card.leave::before { background: #0EA5E9; }
+.stat-card.leave::before { background: #0EA5E9 !important; }
 
 .stat-title {
   font-size: 0.8rem;
@@ -362,4 +362,259 @@ textarea.form-control {
 
 .alert {
   border-radius: 6px;
+}
+
+
+/* =========================================================
+   KOMPONEN TAMBAHAN (desktop)
+   ========================================================= */
+.form-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+/* Pembungkus isi sel (dibuat oleh admin.js). Di desktop tidak punya
+   kotak sendiri, sehingga tabel tampil persis seperti sebelumnya. */
+.cell-value {
+  display: contents;
+}
+
+.data-table-header {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#adminName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-user-pill { min-width: 0; }
+
+
+/* =========================================================
+   RESPONSIF - TABLET (<= 1024px)
+   ========================================================= */
+@media (max-width: 1024px) {
+  .admin-navbar { padding-left: 20px; padding-right: 20px; }
+  .admin-container { padding: 24px 20px; }
+  .admin-toolbar-card { padding: 18px 20px; }
+  .custom-table th, .custom-table td { padding-left: 12px; padding-right: 12px; }
+}
+
+
+/* =========================================================
+   RESPONSIF - HP (<= 768px)
+   ========================================================= */
+@media (max-width: 768px) {
+
+  /* ---- Navbar: logo di baris atas, tombol di baris bawah ---- */
+  .admin-navbar {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 16px;
+  }
+  .admin-brand { flex: 1 1 100%; min-width: 0; }
+  .admin-nav-actions { flex: 1 1 100%; gap: 8px; min-width: 0; max-width: 100%; }
+  .admin-user-pill { flex: 1 1 0; min-width: 0; overflow: hidden; }
+  .admin-nav-actions > * { flex-shrink: 0; }
+  .admin-nav-actions > .admin-user-pill { flex-shrink: 1; }
+  .admin-nav-actions .btn { min-height: 40px; white-space: nowrap; }
+
+  .admin-container { padding: 16px 14px 28px; }
+
+  /* ---- Tab: grid 2x2 agar semua tab terlihat & mudah ditekan ---- */
+  .admin-tab-nav {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+  }
+  .tab-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    padding: 8px 10px;
+    font-size: 0.85rem;
+    background: #ffffff;
+    border: 1px solid #cddfca;
+    text-align: center;
+  }
+  .tab-btn.active { border-color: #164e31; }
+
+  /* ---- Kartu statistik: 2 kolom, "Total" selebar penuh ---- */
+  .stat-cards-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .stat-card { padding: 14px; }
+  .stat-card.total { grid-column: 1 / -1; }
+  .stat-title { font-size: 0.7rem; }
+  .stat-value { font-size: 1.7rem; margin-top: 4px; }
+  .stat-sub { font-size: 0.7rem; }
+
+  /* ---- Toolbar filter ---- */
+  .admin-toolbar-card { padding: 14px; margin-bottom: 16px; }
+  .toolbar-flex {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .toolbar-flex > .filter-group { min-width: 0 !important; }
+  .toolbar-flex > .filter-group-wide,
+  .toolbar-flex > .toolbar-actions,
+  .toolbar-flex > .btn { grid-column: 1 / -1; }
+  .toolbar-flex > .btn { width: 100%; min-height: 44px; }
+
+  .filter-control { width: 100%; min-height: 44px; padding: 10px 12px; }
+
+  .toolbar-actions { flex-wrap: wrap; gap: 8px; }
+  .toolbar-actions .btn {
+    flex: 1 1 calc(50% - 4px);
+    min-height: 44px;
+    padding: 8px 8px !important;
+    font-size: 0.82rem;
+    line-height: 1.2;
+  }
+  .toolbar-actions .btn:last-child { flex-basis: 100%; }
+
+  .data-table-header { padding: 14px 16px; }
+
+  /* ---- Tabel menjadi daftar kartu ---- */
+  .table-responsive { overflow-x: visible; }
+
+  .custom-table,
+  .custom-table tbody { display: block; width: 100%; }
+
+  /* Header kolom disembunyikan secara visual (tetap terbaca screen reader) */
+  .custom-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .custom-table tbody tr {
+    display: block;
+    margin: 10px 12px;
+    background: #ffffff;
+    border: 1px solid #d5e4d1;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .custom-table tbody tr:hover { background: #ffffff; }
+
+  .custom-table td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 8px 14px;
+    border-bottom: 1px solid #eef3ec;
+    text-align: right !important;
+    overflow-wrap: anywhere;
+  }
+  .custom-table td:last-child { border-bottom: 0; }
+
+  .custom-table td::before {
+    content: attr(data-label);
+    flex: 0 0 34%;
+    max-width: 34%;
+    padding-top: 2px;
+    text-align: left;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #64748b;
+  }
+
+  .custom-table td .cell-value {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* Sel tombol (kolom AKSI) */
+  .custom-table td .cell-value:has(> .btn),
+  .custom-table td .cell-value:has(> button) {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .custom-table td .btn { min-height: 38px; padding: 6px 12px; font-size: 0.8rem; }
+
+  /* Baris pesan ("Memuat...", "Tidak ada data") */
+  .custom-table td:not([data-label]) {
+    display: block;
+    text-align: center !important;
+  }
+  .custom-table td:not([data-label])::before { content: none; }
+
+  /* User-agent di log audit: tampil utuh, bukan terpotong */
+  .custom-table td[data-label] .cell-value,
+  .custom-table td[style*="ellipsis"] {
+    max-width: none !important;
+    white-space: normal !important;
+    overflow: visible !important;
+  }
+  .custom-table td[style*="ellipsis"] { text-overflow: clip !important; }
+
+  /* ---- Paginasi ---- */
+  #attendancePagination,
+  .employee-pagination {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 14px 12px !important;
+  }
+  #attendancePageInfo,
+  #employeePageInfo {
+    order: -1;
+    flex: 1 1 100%;
+    text-align: center;
+  }
+  #attendancePagination .btn,
+  .employee-pagination .btn { flex: 1 1 0; min-height: 44px; padding: 8px 10px; }
+
+  /* ---- Modal menjadi "bottom sheet" ---- */
+  .modal { padding: 0; align-items: flex-end; }
+  .modal-content {
+    max-width: none !important;
+    width: 100%;
+    max-height: 92vh;
+    max-height: 92dvh;
+    border-radius: 18px 18px 0 0;
+    padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  }
+  .modal-header { margin-bottom: 12px; padding-bottom: 10px; }
+  .close-btn { min-width: 44px; min-height: 44px; font-size: 1.8rem; }
+  .modal-footer { flex-wrap: wrap; margin-top: 16px; }
+  .modal-footer .btn { flex: 1 1 140px; min-height: 46px; }
+  .form-control { min-height: 44px; padding: 10px 12px; }
+  textarea.form-control { min-height: 84px; }
+  #leaveProofImage { max-height: 55vh !important; }
+}
+
+
+/* =========================================================
+   RESPONSIF - HP KECIL (<= 480px)
+   ========================================================= */
+@media (max-width: 480px) {
+  .hide-xs { display: none; }
+  .admin-nav-actions .btn { padding: 6px 10px !important; }
+  .admin-container { padding: 14px 10px 24px; }
+  .admin-brand h1 { font-size: 1.02rem !important; }
+  .form-row-2 { grid-template-columns: 1fr; }
+  .toolbar-flex { gap: 10px; }
+  .custom-table tbody tr { margin: 10px 8px; }
+  .custom-table td::before { flex-basis: 38%; max-width: 38%; }
 }

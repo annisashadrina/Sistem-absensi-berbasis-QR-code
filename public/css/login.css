@@ -137,3 +137,18 @@ body.login-page { background: #123e2a; }
 .login-title { color: #103f29; }
 .quick-accounts-box { background: #f0f6e9; border-color: #dcebd1; }
 .quick-account-btn:hover { background: #dcedc8; border-color: #a0c78c; }
+
+
+/* Responsif: layar kecil */
+body.login-page { min-height: 100dvh; }
+
+.quick-account-btn { text-align: left; gap: 8px; }
+
+@media (max-width: 480px) {
+  body.login-page { padding: 14px; align-items: flex-start; }
+  .login-card { padding: 28px 20px; margin: auto 0; }
+  .login-brand-header { margin-bottom: 22px; }
+  .login-title { font-size: 1.3rem; }
+  .form-input { padding: 13px 14px; }
+  .quick-account-btn { min-height: 44px; }
+}

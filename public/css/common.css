@@ -203,3 +203,31 @@ body {
 .btn-accent:hover { background: #a5d25d; color: #123c26; }
 .btn-outline { border-color: #8fb89a; color: #14532f; }
 .btn-outline:hover { background: #e8f3e2; }
+
+
+/* =========================================================
+   RESPONSIF DASAR (semua halaman)
+   ========================================================= */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* Menghilangkan jeda 300ms & zoom dobel-tap pada tombol/tautan di HP */
+a, button, input, select, textarea, label {
+  touch-action: manipulation;
+}
+
+/* iOS Safari otomatis memperbesar halaman saat mengetik di kolom
+   berfont < 16px. Pada layar kecil, paksa 16px agar tidak terjadi. */
+@media (max-width: 768px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+body.modal-open {
+  overflow: hidden;
+}

@@ -4,7 +4,9 @@
 
 let currentAttendanceData = [];
 
-const ATTENDANCE_PAGE_SIZE = 50;
+// Di HP baris tampil sebagai kartu yang tinggi, jadi halamannya dibuat lebih pendek
+const ATTENDANCE_PAGE_SIZE =
+  window.matchMedia('(max-width: 768px)').matches ? 20 : 50;
 let attendancePage = 1;
 
 const LEAVE_TYPE_LABELS = {
@@ -1462,351 +1464,165 @@ async function getEmployeeById(id) {
 
 
 // =========================================================
-// 10. TAMBAH KARYAWAN
+// 10-12. TAMBAH / EDIT KARYAWAN & RESET PASSWORD
 // =========================================================
+//
+// Memakai modal formulir (employeeModal & resetPasswordModal) menggantikan
+// rantai kotak prompt() yang sebelumnya dipakai. Formulir lebih nyaman
+// di HP dan tidak diblokir oleh browser dalam aplikasi.
 
-async function openEmployeeModal() {
+function isValidPasswordPolicy(password) {
+
+  return (
+    typeof password === 'string' &&
+    password.length >= 12 &&
+    password.length <= 128 &&
+    /[a-z]/.test(password) &&
+    /[A-Z]/.test(password) &&
+    /[0-9]/.test(password)
+  );
+}
+
+const PASSWORD_POLICY_MESSAGE =
+  'Kata sandi belum sesuai ketentuan: minimal 12 karakter, ' +
+  'dengan huruf kecil, huruf besar, dan angka.';
+
+function showFormFeedback(elementId, message, type = 'danger') {
+
+  const box =
+    document.getElementById(elementId);
+
+  if (!box) return;
+
+  if (!message) {
+    box.style.display = 'none';
+    box.textContent = '';
+    return;
+  }
+
+  box.style.display = 'block';
+  box.textContent = message;
+  box.style.background = type === 'danger' ? '#fee2e2' : '#dcfce7';
+  box.style.color = type === 'danger' ? '#b91c1c' : '#15803d';
+  box.style.border = type === 'danger' ? '1px solid #f87171' : '1px solid #86efac';
+}
+
+async function loadDepartmentOptions(selectedId = null) {
+
+  const select =
+    document.getElementById('employeeDepartmentSelect');
+
+  if (!select) return;
+
+  select.innerHTML =
+    '<option value="">-- Memuat departemen... --</option>';
 
   try {
 
-    const employeeNumber =
-      prompt(
-        'LANGKAH 1/6 — Masukkan NIP atau nomor karyawan:'
-      );
-
-    if (employeeNumber === null) {
-      return;
-    }
-
-
-    if (!employeeNumber.trim()) {
-      alert(
-        'NIP atau nomor karyawan wajib diisi.'
-      );
-      return;
-    }
-
-
-    const name =
-      prompt(
-        'LANGKAH 2/6 — Masukkan nama lengkap guru/karyawan:'
-      );
-
-    if (name === null) {
-      return;
-    }
-
-
-    if (!name.trim()) {
-      alert(
-        'Nama lengkap wajib diisi.'
-      );
-      return;
-    }
-
-
-    const email =
-      prompt(
-        'LANGKAH 3/6 — Masukkan email guru/karyawan:'
-      );
-
-    if (email === null) {
-      return;
-    }
-
-
-    if (!email.trim()) {
-      alert(
-        'Email wajib diisi.'
-      );
-      return;
-    }
-
-
-    const departmentsRes =
-      await fetch(
-        '/api/admin/departments'
-      );
-
-
-    const departmentsResult =
-      await departmentsRes.json();
-
-
-    if (
-      !departmentsRes.ok ||
-      !departmentsResult.success
-    ) {
-      throw new Error(
-        'Daftar departemen gagal dimuat.'
-      );
-    }
-
-
-    const departments =
-      departmentsResult.data || [];
-
-
-    if (!departments.length) {
-      alert(
-        'Belum ada departemen yang tersedia.'
-      );
-      return;
-    }
-
-
-    const choices =
-      departments
-        .map(
-          d => `${d.id}: ${d.name}`
-        )
-        .join('\n');
-
-
-    const departmentId =
-      prompt(
-        `LANGKAH 4/6 — Pilih departemen.\n\n` +
-        `${choices}\n\n` +
-        `Masukkan ID departemen:`
-      );
-
-
-    if (departmentId === null) {
-      return;
-    }
-
-
-    const department =
-      departments.find(
-        d =>
-          String(d.id) ===
-          departmentId.trim()
-      );
-
-
-    if (!department) {
-      alert(
-        'ID departemen tidak ditemukan. Silakan ulangi.'
-      );
-      return;
-    }
-
-
-    const position =
-      prompt(
-        'LANGKAH 5/6 — Masukkan jabatan, ' +
-        'misalnya Guru Matematika atau Staf TU:'
-      );
-
-
-    if (position === null) {
-      return;
-    }
-
-
-    if (!position.trim()) {
-      alert(
-        'Jabatan wajib diisi.'
-      );
-      return;
-    }
-
-
-    const initialPassword =
-      prompt(
-        'LANGKAH 6/6 — Buat password awal untuk akun ini.\n\n' +
-        'Ketentuannya:\n' +
-        '• Minimal 12 karakter\n' +
-        '• Ada huruf kecil (a-z)\n' +
-        '• Ada huruf besar (A-Z)\n' +
-        '• Ada angka (0-9)\n\n' +
-        'Contoh format: Sekolah2026Ab\n' +
-        'Gunakan password unik, jangan gunakan contoh ini sebagai password asli.\n\n' +
-        'Masukkan password awal:'
-      );
-
-
-    if (initialPassword === null) {
-      return;
-    }
-
-
-    if (
-      initialPassword.length < 12 ||
-      initialPassword.length > 128 ||
-      !/[a-z]/.test(initialPassword) ||
-      !/[A-Z]/.test(initialPassword) ||
-      !/[0-9]/.test(initialPassword)
-    ) {
-
-      alert(
-        'Password belum sesuai ketentuan.\n\n' +
-        'Pastikan password memiliki minimal 12 karakter, ' +
-        'huruf kecil, huruf besar, dan angka.'
-      );
-
-      return;
-    }
-
-
     const res =
-      await fetch(
-        '/api/admin/employees',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type':
-              'application/json'
-          },
-          body: JSON.stringify({
-            employeeNumber:
-              employeeNumber.trim(),
-            name:
-              name.trim(),
-            email:
-              email.trim(),
-            departmentId:
-              department.id,
-            position:
-              position.trim(),
-            initialPassword
-          })
-        }
-      );
-
+      await fetch('/api/admin/departments');
 
     const result =
       await res.json();
 
-
     if (!res.ok || !result.success) {
-      throw new Error(
-        result.message ||
-        'Gagal menambahkan guru/karyawan.'
-      );
+      throw new Error('Daftar departemen gagal dimuat.');
     }
 
+    const departments =
+      result.data || [];
 
-    alert(
-      'Guru/karyawan berhasil ditambahkan!\n\n' +
-      'Pastikan akun diberi informasi login melalui cara yang aman.'
-    );
+    select.innerHTML =
+      '<option value="">-- Pilih Departemen --</option>' +
+      departments.map(d =>
+        `<option value="${escapeHtml(d.id)}">${escapeHtml(d.name)}</option>`
+      ).join('');
 
-
-    employeePage = 1;
-
-    await loadEmployees();
-
+    if (selectedId) {
+      select.value = String(selectedId);
+    }
 
   } catch (err) {
 
-    console.error(
-      'Gagal menambahkan karyawan:',
-      err
-    );
+    select.innerHTML =
+      '<option value="">-- Gagal memuat departemen --</option>';
 
-    alert(
-      err.message ||
-      'Terjadi kesalahan saat menambahkan karyawan.'
-    );
+    showFormFeedback('employeeFormFeedback', err.message);
   }
 }
 
+function closeEmployeeModal() {
 
-// =========================================================
-// 11. EDIT KARYAWAN
-// =========================================================
+  const modal =
+    document.getElementById('employeeModal');
 
+  if (modal) modal.style.display = 'none';
+}
+
+// Mode tambah
+async function openEmployeeModal() {
+
+  const modal =
+    document.getElementById('employeeModal');
+
+  if (!modal) return;
+
+  document.getElementById('employeeForm').reset();
+  document.getElementById('employeeId').value = '';
+  document.getElementById('employeeModalTitle').textContent =
+    'Tambah Guru/Karyawan Baru';
+  document.getElementById('passwordGroup').style.display = '';
+  document.getElementById('employeePassword').required = true;
+
+  showFormFeedback('employeeFormFeedback', '');
+
+  modal.style.display = 'flex';
+
+  await loadDepartmentOptions();
+
+  document.getElementById('employeeNip').focus();
+}
+
+// Mode edit
 async function editEmployee(id) {
+
+  const modal =
+    document.getElementById('employeeModal');
+
+  if (!modal) return;
 
   try {
 
     const emp =
       await getEmployeeById(id);
 
-
     if (!emp) {
-      throw new Error(
-        'Data karyawan tidak ditemukan.'
-      );
+      throw new Error('Data karyawan tidak ditemukan.');
     }
 
+    document.getElementById('employeeForm').reset();
+    document.getElementById('employeeId').value = String(id);
+    document.getElementById('employeeModalTitle').textContent =
+      'Edit Data Guru/Karyawan';
 
-    const name =
-      prompt(
-        'Ubah nama:',
-        emp.name ??
-        emp.employee_name ??
-        ''
-      );
+    // Password tidak diubah dari sini (ada tombol Reset Password terpisah)
+    document.getElementById('passwordGroup').style.display = 'none';
+    document.getElementById('employeePassword').required = false;
 
+    document.getElementById('employeeNip').value =
+      emp.employee_number ?? '';
+    document.getElementById('employeeName').value =
+      emp.name ?? '';
+    document.getElementById('employeeEmail').value =
+      emp.email ?? '';
+    document.getElementById('employeePosition').value =
+      emp.position ?? '';
 
-    if (name === null) {
-      return;
-    }
+    showFormFeedback('employeeFormFeedback', '');
 
+    modal.style.display = 'flex';
 
-    const email =
-      prompt(
-        'Ubah email:',
-        emp.email ?? ''
-      );
-
-
-    if (email === null) {
-      return;
-    }
-
-
-    const position =
-      prompt(
-        'Ubah jabatan:',
-        emp.position ?? ''
-      );
-
-
-    if (position === null) {
-      return;
-    }
-
-
-    const res =
-      await fetch(
-        `/api/admin/employees/${id}`,
-        {
-          method: 'PATCH',
-          headers: {
-            'Content-Type':
-              'application/json'
-          },
-          body: JSON.stringify({
-            name: name.trim(),
-            email: email.trim(),
-            position: position.trim()
-          })
-        }
-      );
-
-
-    const result =
-      await res.json();
-
-
-    if (!res.ok || !result.success) {
-      throw new Error(
-        result.message ||
-        'Gagal memperbarui data karyawan.'
-      );
-    }
-
-
-    alert(
-      'Data karyawan berhasil diperbarui.'
-    );
-
-
-    await loadEmployees();
-
+    await loadDepartmentOptions(emp.department_id);
 
   } catch (err) {
 
@@ -1814,63 +1630,198 @@ async function editEmployee(id) {
 
     alert(
       err.message ||
-      'Terjadi kesalahan saat mengedit karyawan.'
+      'Terjadi kesalahan saat memuat data karyawan.'
     );
   }
 }
 
+async function handleEmployeeSubmit(event) {
 
-// =========================================================
-// 12. RESET PASSWORD
-// =========================================================
+  event.preventDefault();
+
+  const id =
+    document.getElementById('employeeId').value;
+
+  const isEdit =
+    Boolean(id);
+
+  const employeeNumber =
+    document.getElementById('employeeNip').value.trim();
+
+  const name =
+    document.getElementById('employeeName').value.trim();
+
+  const email =
+    document.getElementById('employeeEmail').value.trim();
+
+  const departmentId =
+    parseInt(
+      document.getElementById('employeeDepartmentSelect').value,
+      10
+    );
+
+  const position =
+    document.getElementById('employeePosition').value.trim();
+
+  const password =
+    document.getElementById('employeePassword').value;
+
+  if (!employeeNumber || !name || !email) {
+    showFormFeedback('employeeFormFeedback', 'NIP, nama, dan email wajib diisi.');
+    return;
+  }
+
+  if (!Number.isInteger(departmentId) || departmentId <= 0) {
+    showFormFeedback('employeeFormFeedback', 'Departemen wajib dipilih.');
+    return;
+  }
+
+  if (!isEdit && !isValidPasswordPolicy(password)) {
+    showFormFeedback('employeeFormFeedback', PASSWORD_POLICY_MESSAGE);
+    return;
+  }
+
+  const submitBtn =
+    document.getElementById('btnSubmitEmployee');
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Menyimpan...';
+
+  try {
+
+    const payload = isEdit
+      ? { employeeNumber, name, email, departmentId, position }
+      : { employeeNumber, name, email, departmentId, position, initialPassword: password };
+
+    const res =
+      await fetch(
+        isEdit
+          ? `/api/admin/employees/${id}`
+          : '/api/admin/employees',
+        {
+          method: isEdit ? 'PATCH' : 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        }
+      );
+
+    const result =
+      await res.json().catch(() => ({}));
+
+    if (!res.ok || !result.success) {
+      throw new Error(
+        result.message ||
+        (isEdit
+          ? 'Gagal memperbarui data karyawan.'
+          : 'Gagal menambahkan guru/karyawan.')
+      );
+    }
+
+    closeEmployeeModal();
+
+    alert(
+      isEdit
+        ? 'Data karyawan berhasil diperbarui.'
+        : 'Guru/karyawan berhasil ditambahkan!\n\n' +
+          'Pastikan akun diberi informasi login melalui cara yang aman.'
+    );
+
+    if (!isEdit) employeePage = 1;
+
+    await loadEmployees();
+
+    // Dropdown departemen di filter absensi/pegawai tidak berubah,
+    // tetapi metrik total karyawan bisa berubah.
+    loadDashboardMetrics();
+
+  } catch (err) {
+
+    showFormFeedback('employeeFormFeedback', err.message);
+
+  } finally {
+
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Simpan Data';
+  }
+}
+
+
+// ---------- Reset password ----------
+
+function closeResetPasswordModal() {
+
+  const modal =
+    document.getElementById('resetPasswordModal');
+
+  if (modal) modal.style.display = 'none';
+}
 
 async function resetEmployeePassword(id) {
 
-  const newPassword =
-    prompt(
-      'RESET PASSWORD GURU/KARYAWAN\n\n' +
-      'Buat password baru dengan ketentuan:\n' +
-      '• Minimal 12 karakter\n' +
-      '• Ada huruf kecil (a-z)\n' +
-      '• Ada huruf besar (A-Z)\n' +
-      '• Ada angka (0-9)\n\n' +
-      'Contoh format: GuruBaru2026Ab\n' +
-      'Jangan gunakan contoh ini sebagai password asli.\n\n' +
-      'Masukkan password baru:'
-    );
+  const modal =
+    document.getElementById('resetPasswordModal');
 
+  if (!modal) return;
 
-  if (newPassword === null) {
-    return;
-  }
+  try {
 
+    const emp =
+      await getEmployeeById(id);
 
-  if (
-    newPassword.length < 12 ||
-    newPassword.length > 128 ||
-    !/[a-z]/.test(newPassword) ||
-    !/[A-Z]/.test(newPassword) ||
-    !/[0-9]/.test(newPassword)
-  ) {
+    document.getElementById('resetPasswordForm').reset();
+    document.getElementById('resetPasswordEmployeeId').value = String(id);
+    document.getElementById('resetPasswordEmployeeName').textContent =
+      emp?.name || 'Karyawan';
+
+    showFormFeedback('resetPasswordFeedback', '');
+
+    modal.style.display = 'flex';
+
+    document.getElementById('newPassword').focus();
+
+  } catch (err) {
+
+    console.error(err);
 
     alert(
-      'Password belum sesuai ketentuan.\n\n' +
-      'Gunakan minimal 12 karakter, dengan huruf kecil, ' +
-      'huruf besar, dan angka.'
+      err.message ||
+      'Terjadi kesalahan saat memuat data karyawan.'
     );
+  }
+}
 
+async function handleResetPasswordSubmit(event) {
+
+  event.preventDefault();
+
+  const id =
+    document.getElementById('resetPasswordEmployeeId').value;
+
+  const newPassword =
+    document.getElementById('newPassword').value;
+
+  if (!isValidPasswordPolicy(newPassword)) {
+    showFormFeedback('resetPasswordFeedback', PASSWORD_POLICY_MESSAGE);
     return;
   }
 
+  const name =
+    document.getElementById('resetPasswordEmployeeName').textContent;
 
   if (
     !confirm(
-      'Apakah kamu yakin ingin mengganti password akun ini?'
+      `Yakin ingin mengganti password ${name}? ` +
+      'Semua sesi login akun ini akan dikeluarkan.'
     )
   ) {
     return;
   }
 
+  const submitBtn =
+    document.getElementById('btnSubmitResetPassword');
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Menyimpan...';
 
   try {
 
@@ -1879,20 +1830,13 @@ async function resetEmployeePassword(id) {
         `/api/admin/employees/${id}/reset-password`,
         {
           method: 'PATCH',
-          headers: {
-            'Content-Type':
-              'application/json'
-          },
-          body: JSON.stringify({
-            newPassword
-          })
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ newPassword })
         }
       );
 
-
     const result =
-      await res.json();
-
+      await res.json().catch(() => ({}));
 
     if (!res.ok || !result.success) {
       throw new Error(
@@ -1901,24 +1845,21 @@ async function resetEmployeePassword(id) {
       );
     }
 
+    closeResetPasswordModal();
 
     alert(
       'Password berhasil diganti.\n\n' +
       'Sampaikan password baru kepada pemilik akun melalui cara yang aman.'
     );
 
-
   } catch (err) {
 
-    console.error(
-      'Gagal mereset password:',
-      err
-    );
+    showFormFeedback('resetPasswordFeedback', err.message);
 
-    alert(
-      err.message ||
-      'Terjadi kesalahan saat mereset password.'
-    );
+  } finally {
+
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Reset Password';
   }
 }
 
@@ -3481,3 +3422,107 @@ if (manualModalEl) {
     if (event.target === manualModalEl) closeManualAttendanceModal();
   });
 }
+
+
+
+// =========================================================
+// 27. HELPER TAMPILAN RESPONSIF (HP / TABLET)
+// =========================================================
+//
+// 1. Tabel -> kartu di layar kecil. CSS memakai atribut data-label
+//    pada tiap <td>, diisi otomatis dari teks <th> kolom yang sama,
+//    jadi fungsi render tabel yang sudah ada tidak perlu diubah.
+// 2. Mengunci scroll halaman saat modal terbuka.
+
+function labelTableRows(table) {
+
+  const tbody =
+    table.querySelector('tbody');
+
+  if (!tbody) return;
+
+  const headers =
+    Array.from(
+      table.querySelectorAll('thead th')
+    ).map(th => th.textContent.trim());
+
+  const apply = () => {
+
+    tbody.querySelectorAll(':scope > tr')
+      .forEach(row => {
+
+        let col = 0;
+
+        row.querySelectorAll(':scope > td')
+          .forEach(cell => {
+
+            // Baris pesan ("Memuat...", "Tidak ada data") membentang
+            // beberapa kolom dan tidak diberi label.
+            if (cell.colSpan > 1) {
+              col += cell.colSpan;
+              return;
+            }
+
+            const label =
+              headers[col] || '';
+
+            col += 1;
+
+            if (!label) return;
+
+            cell.setAttribute('data-label', label);
+
+            // Bungkus isi sel agar tata letak kartu rapi.
+            // Di desktop pembungkus ini tidak berpengaruh (display: contents).
+            if (!cell.querySelector(':scope > .cell-value')) {
+
+              const wrapper =
+                document.createElement('div');
+
+              wrapper.className = 'cell-value';
+
+              while (cell.firstChild) {
+                wrapper.appendChild(cell.firstChild);
+              }
+
+              cell.appendChild(wrapper);
+            }
+          });
+      });
+  };
+
+  apply();
+
+  // Hanya memantau pergantian baris <tr> (bukan isi di dalam sel)
+  new MutationObserver(apply)
+    .observe(tbody, { childList: true });
+}
+
+document
+  .querySelectorAll('.custom-table')
+  .forEach(labelTableRows);
+
+
+function syncModalScrollLock() {
+
+  const anyOpen =
+    Array.from(document.querySelectorAll('.modal'))
+      .some(modal =>
+        modal.style.display &&
+        modal.style.display !== 'none'
+      );
+
+  document.body.classList.toggle('modal-open', anyOpen);
+}
+
+const modalScrollObserver =
+  new MutationObserver(syncModalScrollLock);
+
+document
+  .querySelectorAll('.modal')
+  .forEach(modal =>
+    modalScrollObserver.observe(
+      modal,
+      { attributes: true, attributeFilter: ['style'] }
+    )
+  );

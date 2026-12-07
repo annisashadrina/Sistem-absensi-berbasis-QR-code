@@ -23,7 +23,7 @@
     <div class="admin-nav-actions" style="display: flex; align-items: center; gap: 10px;">
       <a href="/display" target="_blank" class="btn btn-outline" style="font-size: 0.82rem; padding: 6px 14px; display: inline-flex; align-items: center; gap: 6px;">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
-        Buka Display TV
+        <span><span class="hide-xs">Buka </span>Display TV</span>
       </a>
       <div class="admin-user-pill" style="display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; background: #f1f5f9; border-radius: 20px;">
         <div style="width: 24px; height: 24px; border-radius: 50%; background: #198754; color: white; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700;">A</div>
@@ -144,12 +144,12 @@
             </select>
           </div>
 
-          <div class="filter-group" style="flex: 1; min-width: 200px;">
+          <div class="filter-group filter-group-wide" style="flex: 1; min-width: 200px;">
             <label class="filter-label" for="filterSearch">Cari Nama / NIK</label>
             <input type="text" id="filterSearch" class="filter-control" placeholder="Ketik nama atau NIK...">
           </div>
 
-          <div style="display: flex; gap: 8px; align-items: flex-end;">
+          <div class="toolbar-actions" style="display: flex; gap: 8px; align-items: flex-end;">
             <button onclick="applyFilters()" class="btn btn-primary" style="padding: 8px 16px; display: inline-flex; align-items: center; gap: 6px;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
               Cari
@@ -219,7 +219,7 @@
     <div id="tabContentEmployees" style="display: none;">
       <div class="admin-toolbar-card">
         <div class="toolbar-flex">
-          <div class="filter-group" style="flex: 1; min-width: 220px;">
+          <div class="filter-group filter-group-wide" style="flex: 1; min-width: 220px;">
             <label class="filter-label" for="employeeSearch">Cari Guru/Karyawan</label>
             <input type="search" id="employeeSearch" class="filter-control" placeholder="Cari nama, NIP, atau email...">
           </div>
@@ -390,6 +390,7 @@
         <h3 id="employeeModalTitle">Tambah Karyawan Baru</h3>
         <button class="close-btn" onclick="closeEmployeeModal()">&times;</button>
       </div>
+      <div id="employeeFormFeedback" class="alert" style="display: none; padding: 10px 14px; margin-bottom: 14px; font-size: 0.85rem; font-weight: 600;"></div>
       <form id="employeeForm" onsubmit="handleEmployeeSubmit(event)">
         <input type="hidden" id="employeeId">
         <div class="form-group">
@@ -405,20 +406,23 @@
           <input type="email" id="employeeEmail" class="form-control" required placeholder="email@company.com">
         </div>
         <div class="form-group">
-          <label for="employeeDepartmentInput">Departemen</label>
-          <input type="text" id="employeeDepartmentInput" class="form-control" placeholder="Contoh: Tenaga Pengajar / Guru">
+          <label for="employeeDepartmentSelect">Departemen</label>
+          <select id="employeeDepartmentSelect" class="form-control" required>
+            <option value="">-- Pilih Departemen --</option>
+          </select>
         </div>
         <div class="form-group">
           <label for="employeePosition">Jabatan</label>
-          <input type="text" id="employeePosition" class="form-control" placeholder="Contoh: Guru Matematika">
+          <input type="text" id="employeePosition" class="form-control" maxlength="100" placeholder="Contoh: Guru Matematika">
         </div>
         <div class="form-group" id="passwordGroup">
-          <label for="employeePassword">Kata Sandi Default</label>
-          <input type="password" id="employeePassword" class="form-control" placeholder="Minimal 6 karakter">
+          <label for="employeePassword">Kata Sandi Awal</label>
+          <input type="password" id="employeePassword" class="form-control" autocomplete="new-password" maxlength="128" placeholder="Minimal 12 karakter">
+          <small style="display: block; margin-top: 6px; font-size: 0.75rem; color: #64748b;">Minimal 12 karakter, mengandung huruf kecil, huruf besar, dan angka.</small>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" onclick="closeEmployeeModal()">Batal</button>
-          <button type="submit" class="btn btn-primary">Simpan Data</button>
+          <button type="submit" id="btnSubmitEmployee" class="btn btn-primary">Simpan Data</button>
         </div>
       </form>
     </div>
@@ -431,6 +435,7 @@
         <h3>Reset Kata Sandi Karyawan</h3>
         <button class="close-btn" onclick="closeResetPasswordModal()">&times;</button>
       </div>
+      <div id="resetPasswordFeedback" class="alert" style="display: none; padding: 10px 14px; margin-bottom: 14px; font-size: 0.85rem; font-weight: 600;"></div>
       <form id="resetPasswordForm" onsubmit="handleResetPasswordSubmit(event)">
         <input type="hidden" id="resetPasswordEmployeeId">
         <p style="font-size: 0.9rem; color: #64748b; margin-bottom: 12px;">
@@ -438,11 +443,12 @@
         </p>
         <div class="form-group">
           <label for="newPassword">Kata Sandi Baru</label>
-          <input type="password" id="newPassword" class="form-control" required minlength="6" placeholder="Masukkan kata sandi baru">
+          <input type="password" id="newPassword" class="form-control" required minlength="12" maxlength="128" autocomplete="new-password" placeholder="Minimal 12 karakter">
+          <small style="display: block; margin-top: 6px; font-size: 0.75rem; color: #64748b;">Minimal 12 karakter, mengandung huruf kecil, huruf besar, dan angka.</small>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" onclick="closeResetPasswordModal()">Batal</button>
-          <button type="submit" class="btn btn-primary">Reset Password</button>
+          <button type="submit" id="btnSubmitResetPassword" class="btn btn-primary">Reset Password</button>
         </div>
       </form>
     </div>
@@ -474,7 +480,7 @@
           <input type="date" id="manualAttDate" class="form-control" required>
         </div>
 
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <div class="form-row-2">
           <div class="form-group">
             <label for="manualCheckInTime">Jam Masuk (Datang) <span style="color: #ef4444;">*</span></label>
             <input type="time" id="manualCheckInTime" step="1" class="form-control" value="07:30:00" required>
@@ -491,7 +497,7 @@
           </div>
         </div>
 
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <div class="form-row-2">
           <div class="form-group">
             <label for="manualCheckOutTime">Jam Pulang (Opsional)</label>
             <input type="time" id="manualCheckOutTime" step="1" class="form-control" placeholder="16:00:00">
