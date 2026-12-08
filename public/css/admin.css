@@ -618,3 +618,25 @@ textarea.form-control {
   .custom-table tbody tr { margin: 10px 8px; }
   .custom-table td::before { flex-basis: 38%; max-width: 38%; }
 }
+
+.monthly-report { margin-bottom: 24px; }
+.monthly-heading { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 16px; padding: 20px 24px 10px; }
+.monthly-heading h2 { color: #0a3d24; font-size: 1.05rem; }
+.monthly-heading p, .monthly-legend, .monthly-message { color: #52665a; font-size: .8rem; line-height: 1.5; }
+.monthly-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.monthly-actions label { font-size: .85rem; font-weight: 700; }
+.monthly-legend, .monthly-message { margin: 8px 24px; }
+.monthly-scroll { overflow-x: auto; padding-bottom: 6px; }
+.monthly-table { border-collapse: separate; border-spacing: 0; font-size: .8rem; width: max-content; min-width: 100%; }
+.monthly-table th, .monthly-table td { padding: 11px 10px; text-align: center; border-bottom: 1px solid #e2e8e0; white-space: nowrap; }
+.monthly-table thead th { background: #eef5e9; color: #194a2f; }
+.monthly-table .monthly-name { position: sticky; left: 0; z-index: 1; min-width: 160px; max-width: 210px; text-align: left; background: #fff; box-shadow: 2px 0 4px rgba(0,0,0,.04); }
+.monthly-table thead .monthly-name { z-index: 2; background: #eef5e9; }
+.monthly-name strong, .monthly-name small { display: block; white-space: normal; overflow-wrap: anywhere; }
+.monthly-name small { color: #6b7e70; margin-top: 3px; }
+.monthly-day { min-width: 57px; }
+.monthly-present { color: #17643a; font-weight: 700; background: #eef8e8; }
+.monthly-absent { background: #fff1ed; }
+.monthly-izin, .monthly-sakit, .monthly-cuti { background: #fff8e7; }
+.monthly-off, .monthly-future { background: #f3f5f2; }
+@media (max-width: 700px) { .monthly-heading { padding: 16px 16px 8px; } .monthly-legend, .monthly-message { margin: 8px 16px; } .monthly-table .monthly-name { min-width: 125px; } }

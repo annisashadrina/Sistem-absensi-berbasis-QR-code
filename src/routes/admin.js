@@ -3,6 +3,7 @@ import { requireAdmin } from '../middlewares/authMiddleware.js';
 import { getDb } from '../../db/index.js';
 import { getLocalDateString, isWorkingDay } from '../utils/time.js';
 import config from '../config.js';
+import { classifyMonthlyDay, calculateDuration } from '../services/monthlyReport.js';
 
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -139,6 +140,68 @@ router.get('/dashboard', async (req, res) => {
  * yang belum checkout:
  *      check_out_time = null
  */
+// Rekap satu bulan untuk setiap pegawai aktif.
+router.get('/attendance/monthly', async (req, res) => {
+  try {
+    const month = String(req.query.month || '');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month.startsWith('0000')) {
+      return res.status(400).json({ success: false, message: 'Bulan harus berformat YYYY-MM.' });
+    }
+    const departmentId = req.query.departmentId ? Number(req.query.departmentId) : null;
+    if (departmentId !== null && (!Number.isInteger(departmentId) || departmentId < 1)) {
+      return res.status(400).json({ success: false, message: 'Departemen tidak valid.' });
+    }
+    const search = String(req.query.search || '').trim().toLowerCase();
+    const [year, monthNumber] = month.split('-').map(Number);
+    const dayCount = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+    const start = `${month}-01`;
+    const end = `${month}-${String(dayCount).padStart(2, '0')}`;
+    const today = getLocalDateString();
+    const db = await getDb();
+    const employees = await db.query(`
+      SELECT e.id, e.employee_number, e.name, d.name AS department_name
+      FROM employees e LEFT JOIN departments d ON d.id = e.department_id
+      WHERE e.role = 'EMPLOYEE' AND e.status = 'ACTIVE'
+        AND ($1::int IS NULL OR e.department_id = $1)
+        AND ($2::text = '' OR LOWER(e.name) LIKE $3 OR LOWER(e.employee_number) LIKE $3)
+      ORDER BY e.name, e.id
+    `, [departmentId, search, `%${search}%`]);
+    const attendance = await db.query(`
+      SELECT employee_id, to_char(attendance_date, 'YYYY-MM-DD') AS date, check_in_time, check_in_status, check_out_time
+      FROM attendance WHERE attendance_date BETWEEN $1::date AND $2::date
+    `, [start, end]);
+    const leaves = await db.query(`
+      SELECT employee_id, leave_type, to_char(start_date, 'YYYY-MM-DD') AS start_date,
+        to_char(end_date, 'YYYY-MM-DD') AS end_date
+      FROM leave_requests WHERE status = 'APPROVED'
+        AND start_date <= $2::date AND end_date >= $1::date
+      ORDER BY id
+    `, [start, end]);
+    const attendanceMap = new Map(attendance.rows.map(row => [`${row.employee_id}:${row.date}`, row]));
+    const records = employees.rows.map(employee => {
+      const totals = { present: 0, izin: 0, sakit: 0, cuti: 0, absent: 0 };
+      const days = [];
+      for (let day = 1; day <= dayCount; day++) {
+        const date = `${month}-${String(day).padStart(2, '0')}`;
+        const att = attendanceMap.get(`${employee.id}:${date}`);
+        const leave = leaves.rows.find(item => item.employee_id === employee.id && item.start_date <= date && item.end_date >= date);
+        const status = classifyMonthlyDay({ date, today, workingDay: isWorkingDay(date), attendance: att, leaveType: leave?.leave_type });
+        if (status === 'PRESENT') totals.present++;
+        else if (status === 'ABSENT') totals.absent++;
+        else if (['IZIN', 'SAKIT', 'CUTI'].includes(status)) totals[status.toLowerCase()]++;
+        days.push({ date, status, check_in_time: att?.check_in_time || null,
+          check_out_time: att?.check_out_time || null, check_in_status: att?.check_in_status || null,
+          duration: calculateDuration(att?.check_in_time, att?.check_out_time) });
+      }
+      return { ...employee, totals, days };
+    });
+    res.json({ success: true, month, dayCount, checkInLimit: config.checkInLimit, checkOutStart: config.checkOutStart, data: records });
+  } catch (err) {
+    console.error('Gagal memuat rekap bulanan:', err);
+    res.status(500).json({ success: false, message: 'Gagal memuat rekap bulanan.' });
+  }
+});
+
 router.get('/attendance', async (req, res) => {
   try {
     const db = await getDb();

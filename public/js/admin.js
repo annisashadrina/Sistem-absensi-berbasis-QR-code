@@ -189,6 +189,8 @@ async function initDashboard() {
   await loadEmployeeDepartments();
   await loadDashboardMetrics();
   await loadAttendanceTable();
+  document.getElementById('monthlyMonth').value = today.slice(0, 7);
+  await loadMonthlyReport();
 }
 
 
@@ -3526,3 +3528,110 @@ document
       { attributes: true, attributeFilter: ['style'] }
     )
   );
+
+
+// Rekap bulanan menggunakan filter departemen dan pencarian yang sedang dipilih.
+let monthlyReportData = null;
+const monthlyStatusLabels = {
+  PRESENT: 'Hadir', IZIN: 'Izin disetujui', SAKIT: 'Sakit disetujui',
+  CUTI: 'Cuti disetujui', ABSENT: 'Tidak masuk', OFF: 'Hari libur',
+  FUTURE: 'Belum tiba', PENDING: 'Belum absen hari ini'
+};
+async function loadMonthlyReport() {
+  const month = document.getElementById('monthlyMonth').value;
+  const message = document.getElementById('monthlyMessage');
+  const table = document.getElementById('monthlyTable');
+  if (!month) { message.textContent = 'Pilih bulan terlebih dahulu.'; return; }
+  const params = new URLSearchParams({ month });
+  if (filterDepartment.value) params.set('departmentId', filterDepartment.value);
+  if (filterSearch.value.trim()) params.set('search', filterSearch.value.trim());
+  message.textContent = 'Memuat rekap...';
+  table.innerHTML = '';
+  monthlyReportData = null;
+  try {
+    const response = await fetch(`/api/admin/attendance/monthly?${params}`);
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.message || 'Gagal memuat rekap.');
+    monthlyReportData = result;
+    message.textContent = result.data.length ? `${result.data.length} pegawai · geser tabel ke samping untuk melihat tanggal` : 'Tidak ada pegawai yang cocok.';
+    const heading = Array.from({ length: result.dayCount }, (_, index) => `<th scope="col">${index + 1}</th>`).join('');
+    const rows = result.data.map(employee => {
+      const cells = employee.days.map(day => {
+        const label = `${day.date}: ${monthlyStatusLabels[day.status]}`;
+        const time = day.status === 'PRESENT' && day.check_in_time ? String(day.check_in_time).slice(0, 5) : '';
+        return `<td class="monthly-day monthly-${day.status.toLowerCase()}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${escapeHtml(time)}</td>`;
+      }).join('');
+      const totals = employee.totals;
+      return `<tr><th scope="row" class="monthly-name"><strong>${escapeHtml(employee.name)}</strong><small>${escapeHtml(employee.employee_number)}</small></th><td>${totals.present}</td><td>${totals.izin}</td><td>${totals.sakit}</td><td>${totals.cuti}</td><td>${totals.absent}</td>${cells}</tr>`;
+    }).join('');
+    table.innerHTML = `<thead><tr><th scope="col" class="monthly-name">Pegawai</th><th>Masuk</th><th>Izin</th><th>Sakit</th><th>Cuti</th><th>Tidak masuk</th>${heading}</tr></thead><tbody>${rows}</tbody>`;
+  } catch (error) {
+    message.textContent = error.message || 'Gagal memuat rekap.';
+  }
+}
+async function exportMonthlyZip() {
+  const month = document.getElementById('monthlyMonth').value;
+  if (!month) { alert('Pilih bulan terlebih dahulu.'); return; }
+  if (!window.JSZip || !window.jspdf?.jsPDF) {
+    alert('Library ZIP atau PDF belum tersedia. Periksa koneksi internet lalu muat ulang halaman.');
+    return;
+  }
+  const button = document.getElementById('monthlyExport');
+  button.disabled = true;
+  button.textContent = 'Menyiapkan laporan...';
+  try {
+    // ZIP selalu mencakup semua pegawai aktif, tanpa filter pencarian di tabel.
+    const response = await fetch(`/api/admin/attendance/monthly?${new URLSearchParams({ month })}`);
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.message || 'Gagal memuat laporan.');
+    if (!result.data.length) throw new Error('Tidak ada pegawai aktif untuk diunduh.');
+    const zip = new JSZip();
+    const monthDate = new Date(`${month}-01T00:00:00Z`);
+    const monthName = new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(monthDate);
+    const shortTime = value => value ? String(value).slice(0, 5) : '';
+    for (const person of result.data) {
+      const doc = new window.jspdf.jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+      if (typeof doc.autoTable !== 'function') throw new Error('Library tabel PDF belum tersedia. Muat ulang halaman.');
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(12);
+      doc.text(`Laporan Kehadiran Bulanan - ${person.name} - ${monthName}`, 148.5, 11, { align: 'center' });
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8);
+      doc.text(`NIK: ${person.employee_number}    Periode: ${month}-01 s.d. ${month}-${String(result.dayCount).padStart(2, '0')}`, 10, 17);
+      const body = person.days.map(day => {
+        const date = new Date(`${day.date}T00:00:00Z`);
+        const formattedDate = new Intl.DateTimeFormat('id-ID', { weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' }).format(date);
+        const checkIn = shortTime(day.check_in_time), checkOut = shortTime(day.check_out_time);
+        const late = day.check_in_status === 'LATE';
+        let status = monthlyStatusLabels[day.status] || day.status;
+        if (day.status === 'PRESENT') status = late ? 'Terlambat' : 'Tepat waktu';
+        const checkOutStatus = checkOut ? (checkOut < shortTime(result.checkOutStart) ? 'Pulang awal' : 'Pulang') : '';
+        return [formattedDate, shortTime(result.checkInLimit), checkIn, status,
+          checkIn ? (late ? 'Ya' : 'Tidak') : '', shortTime(result.checkOutStart), checkOut, checkOutStatus, day.duration || ''];
+      });
+      doc.autoTable({ startY: 21, head: [['Tanggal', 'Batas masuk', 'Scan masuk', 'Status', 'Terlambat', 'Mulai pulang', 'Scan pulang', 'Pulang awal', 'Durasi kerja']], body,
+        theme: 'grid', margin: { left: 10, right: 10, bottom: 19 }, styles: { fontSize: 6.8, cellPadding: 0.75, lineColor: [100, 100, 100], lineWidth: 0.1, textColor: [20, 20, 20] },
+        headStyles: { fillColor: [227, 238, 224], textColor: [10, 55, 30], fontStyle: 'bold' },
+        columnStyles: { 0: { cellWidth: 38 }, 3: { cellWidth: 37 } }
+      });
+      const totals = person.totals;
+      let totalY = doc.lastAutoTable.finalY + 6;
+      if (totalY + 5 > doc.internal.pageSize.getHeight() - 8) { doc.addPage(); totalY = 12; }
+      doc.setFontSize(8);
+      doc.text(`Masuk: ${totals.present}   Izin: ${totals.izin}   Sakit: ${totals.sakit}   Cuti: ${totals.cuti}   Tidak masuk: ${totals.absent}`, 10, totalY);
+      doc.text('Durasi kerja = scan pulang dikurangi scan masuk. Kehadiran lengkap memerlukan kedua scan.', 10, totalY + 5);
+      const safeName = `${person.employee_number}_${person.name}`.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim();
+      zip.file(`${safeName}_${person.id}.pdf`, doc.output('arraybuffer'));
+    }
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a'); link.href = url; link.download = `laporan-kehadiran-${month}.zip`; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    console.error('Gagal membuat ZIP laporan:', error);
+    alert(error.message || 'Gagal membuat ZIP laporan.');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Unduh ZIP laporan PDF';
+  }
+}
+document.getElementById('monthlyLoad').addEventListener('click', loadMonthlyReport);
+document.getElementById('monthlyExport').addEventListener('click', exportMonthlyZip);

@@ -160,8 +160,9 @@
             </button>
             <button onclick="exportToPDF()" class="btn btn-outline" style="padding: 8px 12px; display: inline-flex; align-items: center; gap: 6px;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
-              Ekspor PDF
+              PDF ringkasan
             </button>
+            <a href="#monthlyTitle" class="btn btn-primary" style="padding: 8px 12px;">Laporan ZIP per pegawai</a>
             <button onclick="exportToExcel()" class="btn btn-outline" style="padding: 8px 12px; display: inline-flex; align-items: center; gap: 6px;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="3"></line></svg>
               Ekspor Excel
@@ -173,6 +174,16 @@
           </div>
         </div>
       </div>
+
+      <section class="data-table-card monthly-report" aria-labelledby="monthlyTitle">
+        <div class="monthly-heading">
+          <div><h2 id="monthlyTitle">Rekap bulanan per pegawai</h2><p>Jam masuk ditampilkan untuk setiap tanggal. Kehadiran lengkap memerlukan scan masuk dan pulang.</p></div>
+          <div class="monthly-actions"><label for="monthlyMonth">Bulan</label><input id="monthlyMonth" class="filter-control" type="month"><button type="button" class="btn btn-primary" id="monthlyLoad">Tampilkan</button><button type="button" class="btn btn-outline" id="monthlyExport">Unduh ZIP laporan PDF</button></div>
+        </div>
+        <p class="monthly-legend">Izin, sakit, dan cuti hanya dihitung jika disetujui. Tidak masuk dihitung jika salah satu atau kedua scan tidak ada pada hari kerja yang sudah berlalu. Tanggal mendatang, hari libur, dan hari ini yang belum absen tidak dihitung tidak masuk. Arahkan kursor pada sel kosong untuk melihat keterangannya.</p>
+        <p id="monthlyMessage" class="monthly-message" role="status">Memuat rekap...</p>
+        <div class="monthly-scroll" tabindex="0" aria-label="Geser untuk melihat seluruh tanggal"><table class="monthly-table" id="monthlyTable"></table></div>
+      </section>
 
       <div class="data-table-card">
         <div class="data-table-header">
@@ -547,6 +558,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.4/jspdf.plugin.autotable.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="/js/admin.js"></script>
 </body>
 </html>
