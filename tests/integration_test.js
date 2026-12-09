@@ -4,7 +4,7 @@
  * 1. Token 5 detik dan rotasi dinamis
  * 2. Autentikasi dan session persistent
  * 3. Absensi Masuk (Check-In) tepat waktu vs terlambat
- * 4. Anti-Replay: Token single-use tidak bisa dipakai 2x
+ * 4. Token QR aktif dapat digunakan beberapa pegawai
  * 5. Anti-Duplicate: Karyawan tidak bisa absen masuk 2x di hari yang sama
  * 6. Top 5 Karyawan Terawal (Bab 19)
  * 7. Hak Akses Admin (RBAC) pada Dashboard dan Audit Logs

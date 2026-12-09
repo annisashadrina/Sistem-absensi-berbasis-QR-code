@@ -1,6 +1,6 @@
 import { getDb } from '../../db/index.js';
 import config from '../config.js';
-import { validateQrToken, markTokenAsUsed, releaseToken } from './qrService.js';
+import { validateQrToken } from './qrService.js';
 
 import { getLocalDateString, getLocalTimeString } from '../utils/time.js';
 
@@ -23,10 +23,9 @@ async function getActiveEmployee(db, employeeId) {
 }
 
 /**
- * Validasi QR lalu "klaim" token secara atomik (single-use).
- * Dua scan bersamaan pada token yang sama: hanya satu yang berhasil.
+ * Token yang masih berlaku dapat digunakan oleh beberapa pegawai.
  */
-async function validateAndClaimToken(db, employeeId, qrToken, type, clientInfo) {
+async function validateAttendanceToken(db, employeeId, qrToken, type, clientInfo) {
   const qrValidation = await validateQrToken(qrToken, type);
   if (!qrValidation.valid) {
     await db.query(`
@@ -37,11 +36,6 @@ async function validateAndClaimToken(db, employeeId, qrToken, type, clientInfo) 
     throw new Error(qrValidation.reason);
   }
 
-  const claimed = await markTokenAsUsed(qrValidation.tokenId);
-  if (!claimed) {
-    throw new Error('Token QR ini sudah pernah digunakan (Single-Use Token).');
-  }
-  return qrValidation.tokenId;
 }
 
 /**
@@ -56,11 +50,9 @@ export async function processCheckIn(employeeId, qrToken, clientInfo = {}) {
   // 1. Cek Karyawan
   const employee = await getActiveEmployee(db, employeeId);
 
-  // 2. Validasi + klaim token QR (atomik)
-  const tokenId = await validateAndClaimToken(db, employeeId, qrToken, 'CHECK_IN', clientInfo);
+  // 2. Validasi token QR yang dapat dipakai bersama selama masih berlaku.
+  await validateAttendanceToken(db, employeeId, qrToken, 'CHECK_IN', clientInfo);
 
-  let recorded = false;
-  try {
     // 3. Tentukan status ketepatan waktu (Batas CHECK_IN_LIMIT)
     const status = timeStr <= config.checkInLimit ? 'ON_TIME' : 'LATE';
 
@@ -80,7 +72,6 @@ export async function processCheckIn(employeeId, qrToken, clientInfo = {}) {
 
       throw new Error('Anda sudah melakukan absensi masuk hari ini.');
     }
-    recorded = true;
     const attendance = result.rows[0];
 
     // 5. Catat audit log
@@ -107,11 +98,6 @@ export async function processCheckIn(employeeId, qrToken, clientInfo = {}) {
         is_late: status === 'LATE'
       }
     };
-  } catch (err) {
-    // Absensi gagal tercatat -> kembalikan token agar bisa dipakai lagi
-    if (!recorded) await releaseToken(tokenId).catch(() => {});
-    throw err;
-  }
 }
 
 /**
@@ -131,11 +117,9 @@ export async function processCheckOut(employeeId, qrToken, clientInfo = {}) {
     throw new Error(`Absensi pulang belum tersedia. Layanan absensi pulang baru dibuka mulai pukul ${config.checkOutStart.substring(0, 5)}.`);
   }
 
-  // 3. Validasi + klaim token QR (atomik)
-  const tokenId = await validateAndClaimToken(db, employeeId, qrToken, 'CHECK_OUT', clientInfo);
+  // 3. Validasi token QR yang dapat dipakai bersama selama masih berlaku.
+  await validateAttendanceToken(db, employeeId, qrToken, 'CHECK_OUT', clientInfo);
 
-  let recorded = false;
-  try {
     // 4. Sudah check-in hari ini?
     const checkExisting = await db.query(`
       SELECT * FROM attendance
@@ -162,7 +146,6 @@ export async function processCheckOut(employeeId, qrToken, clientInfo = {}) {
     if (result.rows.length === 0) {
       throw new Error('Anda sudah melakukan absensi pulang hari ini.');
     }
-    recorded = true;
     const attendance = result.rows[0];
 
     // 6. Catat audit log
@@ -186,10 +169,6 @@ export async function processCheckOut(employeeId, qrToken, clientInfo = {}) {
         status: 'COMPLETED'
       }
     };
-  } catch (err) {
-    if (!recorded) await releaseToken(tokenId).catch(() => {});
-    throw err;
-  }
 }
 
 /**

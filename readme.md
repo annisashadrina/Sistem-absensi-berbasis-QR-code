@@ -14,7 +14,7 @@ Sistem ini mengusung filosofi **Zero Mobile App**: Karyawan **tidak perlu mengin
 
 ### 🎯 Karakteristik Utama:
 - ⏱️ **Dynamic QR Code (Rotasi 5 Detik)**: QR Code berganti otomatis setiap 5 detik di layar monitor kantor.
-- 🎯 **Single-Use Token**: Satu token QR hanya dapat dipakai oleh satu orang, mencegah pembagian link/foto QR ke rekan lain.
+- 🎯 **QR Bersama**: Beberapa pegawai yang sudah login dapat menggunakan token QR yang sama selama masih berlaku.
 - ⏰ **Waktu Server sebagai Sumber Kebenaran Mutlak**: Jam di perangkat karyawan tidak berpengaruh sama sekali terhadap penentuan status tepat waktu atau terlambat.
 - 🔒 **Server-Side Persistent Cookie Session**: QR Code **tidak menyimpan data identitas karyawan**. Identitas diperoleh dari sesi login browser yang terenkripsi dan disimpan via cookie `HttpOnly` (30 hari).
 - 🏆 **Leaderboard 5 Karyawan Terawal**: Menampilkan 5 pegawai yang datang paling awal secara real-time di layar monitor TV kantor.
@@ -75,8 +75,8 @@ Sistem tidak mengandalkan satu mekanisme tunggal, melainkan perlindungan multi-l
 
 | Lapisan Keamanan | Mekanisme Teknis | Dampak Perlindungan |
 | :--- | :--- | :--- |
-| **Dynamic QR (5s)** | Token dirotasi dan kedaluwarsa dalam 5 detik | Foto QR Code yang dikirim via chat tidak dapat dipakai karena sudah expired saat dibuka. |
-| **Single-Use Token** | Status token diubah menjadi `USED` pada milidetik penggunaan | Satu token tidak bisa dipakai lebih dari satu karyawan (mencegah *replay attack*). |
+| **Dynamic QR (5s)** | Token dirotasi setiap 5 detik, dengan toleransi jaringan 2,5 detik | Membatasi masa berlaku kode; kode yang dibagikan masih dapat digunakan selama berlaku. |
+| **QR Bersama** | Token aktif dapat dipakai beberapa akun | Mendukung presensi bersamaan; tidak menjamin kehadiran fisik atau mencegah berbagi kode selama masa berlaku. |
 | **Identitas Terisolasi** | Payload QR hanya berisi token acak kriptografis (tanpa NIK/User ID) | QR code tidak bisa diretas untuk mengabsenkan orang lain tanpa login akun yang sah. |
 | **Server Timestamp** | Waktu absensi diambil dari jam backend (WIB) | Karyawan tidak bisa mengubah jam di HP mereka untuk berpura-pura tepat waktu. |
 | **Cookie `HttpOnly`** | Cookie `absensi_session` dilindungi flag `HttpOnly`, `SameSite=Lax` | Mencegah pencurian token sesi melalui serangan XSS pada browser. |
@@ -228,7 +228,7 @@ audit_logs (id, employee_id, action, ip_address, user_agent, metadata, created_a
    ```bash
    npm test
    ```
-   *Menguji rotasi QR 5 detik, keamanan token single-use, batas jam 08:00, hak akses admin, dan pencegahan titip absen.*
+   *Menguji rotasi QR 5 detik, autentikasi, batas jam, hak akses admin, dan pencegahan presensi ganda.*
 
 ---
 
@@ -273,7 +273,7 @@ Semua akun di bawah ini telah disemai (*seeded*) dengan kata sandi default: **`p
 - `GET /api/qr/live-display`: Mengambil paket data lengkap untuk layar TV (QR aktif, jam server, Top 5 Terawal, live feed).
 
 ### Layanan Absensi (`/api/attendance`)
-- `POST /api/attendance/check-in`: Melakukan absensi masuk (Body: `{ token }`). Validasi $\le$ 08:00, token single-use, anti-duplicate.
+- `POST /api/attendance/check-in`: Melakukan absensi masuk (Body: `{ token }`). Validasi jam, token aktif, dan pencegahan presensi ganda.
 - `POST /api/attendance/check-out`: Melakukan absensi pulang (Body: `{ token }`). Validasi $\ge$ 16:00 dan sudah check-in.
 - `GET /api/attendance/today`: Mengambil status kehadiran pegawai yang sedang login hari ini.
 - `GET /api/attendance/history`: Mengambil riwayat absensi 30 hari terakhir pegawai.

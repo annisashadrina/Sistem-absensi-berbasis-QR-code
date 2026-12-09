@@ -111,12 +111,13 @@ export async function validateQrToken(tokenPlain, expectedType) {
 
   const token = result.rows[0];
 
-  // 1. Cek apakah sudah pernah digunakan
-  if (token.status === 'USED' || token.used_at) {
-    return { valid: false, reason: 'Token QR ini sudah pernah digunakan (Single-Use Token).' };
+  // Token dibagikan untuk semua pegawai selama masih berlaku.
+  // Token USED dari versi sebelumnya tetap ditolak.
+  if (token.status !== 'ACTIVE') {
+    return { valid: false, reason: 'QR Code sudah tidak aktif. Silakan scan QR terbaru pada monitor.' };
   }
 
-  // 2. Cek apakah sudah kedaluwarsa (diberikan toleransi network 2.5 detik)
+  // Cek kedaluwarsa (diberikan toleransi network 2.5 detik).
   const now = new Date();
   const expiryWithGrace = new Date(new Date(token.expires_at).getTime() + 2500);
   if (now > expiryWithGrace || token.status === 'EXPIRED') {
@@ -138,39 +139,8 @@ export async function validateQrToken(tokenPlain, expectedType) {
   };
 }
 
-/**
- * Klaim token secara atomik (single-use).
- * Mengembalikan true hanya jika token MASIH aktif dan baru saja ditandai USED;
- * false jika sudah dipakai oleh scan lain (mencegah race condition).
- */
-export async function markTokenAsUsed(tokenId) {
-  const db = await getDb();
-  const result = await db.query(`
-    UPDATE qr_tokens
-    SET status = 'USED', used_at = CURRENT_TIMESTAMP
-    WHERE id = $1 AND status = 'ACTIVE' AND used_at IS NULL
-    RETURNING id
-  `, [tokenId]);
-  return result.rows.length > 0;
-}
-
-/**
- * Kembalikan token ke ACTIVE bila absensi ternyata gagal tercatat
- * (mis. karyawan scan dua kali), supaya token tidak hangus sia-sia.
- */
-export async function releaseToken(tokenId) {
-  const db = await getDb();
-  await db.query(`
-    UPDATE qr_tokens
-    SET status = 'ACTIVE', used_at = NULL
-    WHERE id = $1 AND status = 'USED'
-  `, [tokenId]);
-}
-
 export default {
   determineQrType,
   getCurrentQr,
-  validateQrToken,
-  markTokenAsUsed,
-  releaseToken
+  validateQrToken
 };
