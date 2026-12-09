@@ -122,7 +122,7 @@ async function loadTodayStatus() {
         todayOutStatus.textContent = `${outTime} (Selesai)`;
       } else {
         todayOutStatus.className = 'status-val not-yet';
-        todayOutStatus.textContent = 'Belum Absen (Buka 16:00)';
+        todayOutStatus.textContent = 'Belum Absen (Buka 15:00)';
       }
 
       // Kalimat penyemangat / status hari ini
@@ -130,7 +130,7 @@ async function loadTodayStatus() {
         todayMotivationBanner.textContent = '✓ Seluruh absensi hari ini telah lengkap. Terima kasih dan selamat beristirahat! 🏡';
       } else if (att.check_in_time) {
         const nowHour = new Date().getHours();
-        if (nowHour >= 16) {
+        if (nowHour >= 15) {
           todayMotivationBanner.textContent = 'Sesi absen pulang telah dibuka. Arahkan kamera ke monitor untuk absen pulang.';
         } else {
           todayMotivationBanner.textContent = '✓ Anda sudah berhasil absen masuk. Semangat bekerja dan semoga hari Anda produktif! 🌟💼';
@@ -142,7 +142,7 @@ async function loadTodayStatus() {
       todayInStatus.className = 'status-val not-yet';
       todayInStatus.textContent = 'Belum Absen';
       todayOutStatus.className = 'status-val not-yet';
-      todayOutStatus.textContent = 'Belum Absen (Buka 16:00)';
+      todayOutStatus.textContent = 'Belum Absen (Buka 15:00)';
       todayMotivationBanner.textContent = 'Anda belum absen masuk hari ini. Arahkan kamera ke monitor untuk melakukan absensi otomatis.';
     }
   } catch (err) {

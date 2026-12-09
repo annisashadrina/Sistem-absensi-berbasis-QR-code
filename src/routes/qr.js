@@ -10,8 +10,7 @@ const router = express.Router();
  */
 router.get('/current', async (req, res) => {
   try {
-    const forceType = req.query.type; // Optional: 'CHECK_IN' atau 'CHECK_OUT' untuk testing/override
-    const qrData = await getCurrentQr(forceType);
+    const qrData = await getCurrentQr();
 
     return res.json({
       success: true,
@@ -32,8 +31,7 @@ router.get('/current', async (req, res) => {
  */
 router.get('/live-display', async (req, res) => {
   try {
-    const forceType = req.query.type;
-    const qrData = await getCurrentQr(forceType);
+    const qrData = await getCurrentQr();
     const top5 = await getTop5Early();
     const liveFeed = await getTodayLiveFeed(null, 10);
     const now = new Date();
@@ -45,6 +43,7 @@ router.get('/live-display', async (req, res) => {
       config: {
         officeName: config.officeName,
         checkInLimit: config.checkInLimit,
+        checkInEnd: config.checkInEnd,
         checkOutStart: config.checkOutStart
       },
       qr: qrData,

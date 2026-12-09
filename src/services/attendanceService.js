@@ -7,6 +7,10 @@ import { getLocalDateString, getLocalTimeString } from '../utils/time.js';
 // Diekspor ulang agar import lama (mis. dari routes/admin.js) tetap berfungsi.
 export { getLocalDateString, getLocalTimeString };
 
+export function getCheckInStatus(timeStr) {
+  return timeStr <= config.checkInLimit ? 'ON_TIME' : 'LATE';
+}
+
 /**
  * Ambil karyawan aktif atau lempar error yang aman ditampilkan.
  */
@@ -50,11 +54,15 @@ export async function processCheckIn(employeeId, qrToken, clientInfo = {}) {
   // 1. Cek Karyawan
   const employee = await getActiveEmployee(db, employeeId);
 
+  if (timeStr >= config.checkInEnd) {
+    throw new Error(`Absensi masuk telah ditutup pukul ${config.checkInEnd.substring(0, 5)}. Silakan hubungi Admin.`);
+  }
+
   // 2. Validasi token QR yang dapat dipakai bersama selama masih berlaku.
   await validateAttendanceToken(db, employeeId, qrToken, 'CHECK_IN', clientInfo);
 
     // 3. Tentukan status ketepatan waktu (Batas CHECK_IN_LIMIT)
-    const status = timeStr <= config.checkInLimit ? 'ON_TIME' : 'LATE';
+    const status = getCheckInStatus(timeStr);
 
     // 4. Simpan record. ON CONFLICT mencegah dobel check-in walau scan bersamaan.
     const result = await db.query(`
@@ -112,7 +120,7 @@ export async function processCheckOut(employeeId, qrToken, clientInfo = {}) {
   // 1. Cek Karyawan
   const employee = await getActiveEmployee(db, employeeId);
 
-  // 2. Absen pulang baru tersedia mulai CHECK_OUT_START (default 16:00:00)
+  // 2. Absen pulang baru tersedia mulai CHECK_OUT_START.
   if (timeStr < config.checkOutStart) {
     throw new Error(`Absensi pulang belum tersedia. Layanan absensi pulang baru dibuka mulai pukul ${config.checkOutStart.substring(0, 5)}.`);
   }
@@ -212,7 +220,7 @@ export async function processUnifiedScan(employeeId, qrToken, clientInfo = {}) {
 
   // Skenario 2: Karyawan sudah check-in, tetapi belum check-out
   if (existingAttendance && existingAttendance.check_in_time) {
-    // Jika belum masuk jam pulang (< 16:00:00)
+    // Jika belum masuk jam pulang.
     if (timeStr < config.checkOutStart) {
       return {
         success: true,
@@ -222,13 +230,13 @@ export async function processUnifiedScan(employeeId, qrToken, clientInfo = {}) {
       };
     }
 
-    // Jika sudah memasuki jam pulang (>= 16:00:00), otomatis proses Absensi Pulang
+    // Jika sudah memasuki jam pulang, otomatis proses Absensi Pulang.
     return await processCheckOut(employeeId, qrToken, clientInfo);
   }
 
   // Skenario 3: Karyawan belum check-in hari ini
-  // Jika sudah memasuki jam pulang (>= 16:00:00), tolak karena absensi datang tidak tercatat
-  if (timeStr >= config.checkOutStart) {
+  // Jika sesi kedatangan berakhir, tolak pengguna yang belum check-in.
+  if (timeStr >= config.checkInEnd) {
     throw new Error('Anda belum melakukan absensi masuk hari ini. Karena sesi kedatangan telah berakhir, silakan hubungi Admin untuk pencatatan absensi manual.');
   }
 

@@ -9,6 +9,7 @@ import { processCheckIn, processCheckOut } from '../src/services/attendanceServi
 
 const db = await getDb();
 try {
+  config.checkInEnd = '23:59:59';
   await db.exec(fs.readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8'));
   const ids = [];
   for (let i = 0; i < 3; i++) {

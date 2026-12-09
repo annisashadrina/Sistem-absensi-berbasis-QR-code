@@ -15,6 +15,10 @@ import { getDb } from "../db/index.js";
 import fs from "node:fs";
 import path from "node:path";
 import { purgeExpiredQrTokens } from "../src/jobs/purgeQrTokens.js";
+import config from "../src/config.js";
+// Uji integrasi harus dapat dijalankan di luar jam presensi sebenarnya.
+config.checkInEnd = '23:59:59';
+config.checkOutStart = '23:59:59';
 const PORT = 3099;
 const BASE_URL = `http://localhost:${PORT}`;
 const testLocation = () => ({ latitude: -7.3554, longitude: 112.756, accuracy: 10, timestamp: Date.now() });
@@ -119,6 +123,22 @@ async function runTests() {
       );
 
       console.log(`  Token QR: ${body.data.token.substring(0, 12)}...`);
+    });
+
+    await test('Endpoint tidak dapat memaksa QR ketika presensi ditutup', async () => {
+      const originalEnd = config.checkInEnd;
+      const originalCheckout = config.checkOutStart;
+      try {
+        config.checkInEnd = '00:00:00';
+        config.checkOutStart = '23:59:59';
+        for (const suffix of ['current?type=CHECK_IN', 'live-display?type=CHECK_IN']) {
+          const body = await readJson(await fetch(`${BASE_URL}/api/qr/${suffix}`));
+          assert(body.success && (body.data ?? body.qr) == null, 'QR harus tersembunyi di luar jadwal');
+        }
+      } finally {
+        config.checkInEnd = originalEnd;
+        config.checkOutStart = originalCheckout;
+      }
     });
 
     // TEST 2: LOGIN KARYAWAN

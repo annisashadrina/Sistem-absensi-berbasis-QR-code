@@ -14,12 +14,14 @@ let currentSlotCache = {
 
 /**
  * Mendapatkan jenis QR berdasarkan jam server saat ini
- * Sebelum 16:00:00 -> CHECK_IN
- * Mulai 16:00:00 -> CHECK_OUT
+ * Sebelum 07.30: CHECK_IN; pukul 07.30–14.59: tutup; mulai 15.00: CHECK_OUT.
  */
 export function determineQrType(date = new Date()) {
   // Memakai zona waktu aplikasi, bukan zona waktu mesin server
-  return getLocalTimeString(date) >= config.checkOutStart ? 'CHECK_OUT' : 'CHECK_IN';
+  const time = getLocalTimeString(date);
+  if (time >= config.checkOutStart) return 'CHECK_OUT';
+  if (time >= config.checkInEnd) return null;
+  return 'CHECK_IN';
 }
 
 /**
@@ -30,6 +32,7 @@ export async function getCurrentQr(forceType = null) {
   const intervalMs = config.qrIntervalSeconds * 1000;
   const currentSlot = Math.floor(now.getTime() / intervalMs);
   const type = forceType || determineQrType(now);
+  if (!type) return null;
 
   // Jika slot masih sama dan token sudah di-cache, gunakan cache
   if (currentSlotCache.slot === currentSlot && currentSlotCache.type === type && currentSlotCache.token) {

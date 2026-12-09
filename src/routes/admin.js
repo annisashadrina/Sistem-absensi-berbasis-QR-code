@@ -771,7 +771,7 @@ router.post('/attendance/manual', async (req, res) => {
     }
 
     // Status masuk: manual (ON_TIME/LATE) atau otomatis dari jam
-    const limitIn = normalizeManualTime(config.checkInLimit) || '08:00:00';
+    const limitIn = normalizeManualTime(config.checkInLimit) || '07:00:00';
     let finalInStatus;
     if (requestedInStatus === 'ON_TIME' || requestedInStatus === 'LATE') {
       finalInStatus = requestedInStatus;

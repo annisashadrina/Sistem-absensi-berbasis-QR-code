@@ -12,6 +12,7 @@ let currentQrToken = null;
 const liveDigitalClock = document.getElementById('liveDigitalClock');
 const liveDisplayDate = document.getElementById('liveDisplayDate');
 const qrImage = document.getElementById('qrImage');
+const qrClosedMessage = document.getElementById('qrClosedMessage');
 const progressFill = document.getElementById('progressFill');
 const timerCountdown = document.getElementById('timerCountdown');
 const leaderboardList = document.getElementById('leaderboardList');
@@ -32,7 +33,11 @@ async function fetchDisplayData() {
     liveDisplayDate.textContent = data.displayDate;
 
     // Update QR Code
+    document.getElementById('displayCheckInLimit').textContent = `${data.config.checkInLimit} WIB`;
+    document.getElementById('displayCheckOutStart').textContent = `Mulai ${data.config.checkOutStart} WIB`;
     if (data.qr) {
+      qrImage.hidden = false;
+      qrClosedMessage.hidden = true;
       currentExpiresAtMs = new Date(data.qr.expiresAt).getTime();
       
       if (currentQrToken !== data.qr.token) {
@@ -40,6 +45,15 @@ async function fetchDisplayData() {
         qrImage.src = data.qr.qrDataUrl;
 
       }
+    } else {
+      currentQrToken = null;
+      currentExpiresAtMs = 0;
+      qrImage.hidden = true;
+      qrImage.removeAttribute('src');
+      qrClosedMessage.hidden = false;
+      qrClosedMessage.textContent = `Presensi masuk ditutup. Presensi pulang dibuka pukul ${data.config.checkOutStart.substring(0, 5)} WIB.`;
+      progressFill.style.width = '0%';
+      timerCountdown.textContent = 'Ditutup';
     }
 
     // Render 5 Karyawan Terawal (Bab 19)
@@ -130,6 +144,7 @@ function animationLoop() {
   if (currentExpiresAtMs > 0) {
     const remainingMs = currentExpiresAtMs - adjustedNow;
     if (remainingMs <= 0) {
+      qrImage.hidden = true;
       progressFill.style.width = '0%';
       timerCountdown.textContent = '0s';
       // Minta data QR baru segera

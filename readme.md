@@ -92,16 +92,17 @@ Lokasi sekolah dikonfigurasi melalui `SCHOOL_LATITUDE`, `SCHOOL_LONGITUDE`, dan 
 ## ⏰ 4. Aturan Waktu & Logika Bisnis
 
 ### A. Absensi Masuk (Check-In)
-- **Batas Jam Masuk**: `08:00:00 WIB` (Waktu Server).
-  $$\text{check\_in\_time} \le \text{08:00:00} \implies \mathbf{ON\_TIME} \text{ (Tepat Waktu)}$$
-  $$\text{check\_in\_time} > \text{08:00:00} \implies \mathbf{LATE} \text{ (Terlambat)}$$
+- **Batas Jam Masuk**: `07:00:00 WIB` (Waktu Server).
+  $$\text{check\_in\_time} \le \text{07:00:00} \implies \mathbf{ON\_TIME} \text{ (Tepat Waktu)}$$
+  $$\text{check\_in\_time} > \text{07:00:00} \implies \mathbf{LATE} \text{ (Terlambat)}$$
+- **Akhir Presensi Masuk**: QR masuk ditutup mulai pukul `07:30:00 WIB`; mulai saat itu hingga sebelum `15:00:00 WIB` QR tidak ditampilkan.
 
 ### B. Absensi Pulang (Check-Out)
-- **Jam Dibuka**: Mulai pukul `16:00:00 WIB`.
+- **Jam Dibuka**: Mulai pukul `15:00:00 WIB`.
 - **Syarat Validasi**:
   1. Karyawan **wajib sudah melakukan check-in** pada hari yang sama.
   2. Jika belum check-in $\rightarrow$ Ditolak: *"Anda belum melakukan absensi masuk hari ini."*
-  3. Sebelum pukul 16:00:00 $\rightarrow$ Ditolak: *"Absensi pulang belum tersedia. Mulai pukul 16.00."*
+  3. Sebelum pukul 15:00:00 $\rightarrow$ Ditolak: *"Absensi pulang belum tersedia. Mulai pukul 15.00."*
   4. Belum pernah check-out sebelumnya pada hari tersebut.
 
 ---
@@ -157,7 +158,7 @@ audit_logs (id, employee_id, action, ip_address, user_agent, metadata, created_a
 │   ├── services/
 │   │   ├── authService.js    # Logika login, bcrypt, session persistent hash
 │   │   ├── qrService.js      # Generator token 5 detik, in-memory cache, validasi token
-│   │   └── attendanceService.js # Validasi jam (08:00 & 16:00), anti-duplikasi, feed display
+│   │   └── attendanceService.js # Validasi jam (07:00 & 15:00), anti-duplikasi, feed display
 │   └── routes/
 │       ├── auth.js           # API: /api/auth (login, logout, me)
 │       ├── qr.js             # API: /api/qr (current, live-display)
@@ -278,7 +279,7 @@ Semua akun di bawah ini telah disemai (*seeded*) dengan kata sandi default: **`p
 
 ### Layanan Absensi (`/api/attendance`)
 - `POST /api/attendance/check-in`: Melakukan absensi masuk (Body: `{ token }`). Validasi jam, token aktif, dan pencegahan presensi ganda.
-- `POST /api/attendance/check-out`: Melakukan absensi pulang (Body: `{ token }`). Validasi $\ge$ 16:00 dan sudah check-in.
+- `POST /api/attendance/check-out`: Melakukan absensi pulang (Body: `{ token }`). Validasi $\ge$ 15:00 dan sudah check-in.
 - `GET /api/attendance/today`: Mengambil status kehadiran pegawai yang sedang login hari ini.
 - `GET /api/attendance/history`: Mengambil riwayat absensi 30 hari terakhir pegawai.
 
