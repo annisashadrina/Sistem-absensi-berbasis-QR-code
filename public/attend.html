@@ -69,6 +69,7 @@
     </div>
   </div>
 
+  <script src="/js/location.js"></script>
   <script>
     async function processAttendanceFromUrl() {
       // Ambil token dari URL: /a/:token
@@ -98,11 +99,13 @@
           return;
         }
 
-        // 2. Kirim ke Endpoint Terpadu (/api/attendance/scan)
+        // 2. Minta lokasi sebelum mengirim presensi.
+        document.querySelector('#loadingState p').textContent = 'Memeriksa lokasi perangkat. Izinkan akses lokasi jika diminta.';
+        const location = await getAttendanceLocation();
         const attRes = await fetch('/api/attendance/scan', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token })
+          body: JSON.stringify({ token, location })
         });
 
         const attData = await attRes.json();
@@ -142,7 +145,7 @@
         }
 
       } catch (err) {
-        renderError('GANGGUAN KONEKSI', 'Terjadi kesalahan saat memproses absensi: ' + err.message, 'Gagal');
+        renderError('ABSENSI GAGAL', err.message || 'Tidak dapat memproses absensi.', 'Gagal');
       }
     }
 

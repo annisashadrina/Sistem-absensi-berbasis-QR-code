@@ -17,6 +17,7 @@ import path from "node:path";
 import { purgeExpiredQrTokens } from "../src/jobs/purgeQrTokens.js";
 const PORT = 3099;
 const BASE_URL = `http://localhost:${PORT}`;
+const testLocation = () => ({ latitude: -7.3554, longitude: 112.756, accuracy: 10, timestamp: Date.now() });
 
 let server;
 let db;
@@ -157,6 +158,19 @@ async function runTests() {
       assert(body.user?.email === "budi@company.com", "Email sesi harus cocok");
     });
 
+    await test('Lokasi wajib pada semua endpoint presensi', async () => {
+      for (const endpoint of ['scan', 'check-in', 'check-out']) {
+        for (const location of [undefined, { ...testLocation(), latitude: -7.35 }]) {
+          const response = await fetch(`${BASE_URL}/api/attendance/${endpoint}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Cookie: cookieBudi },
+            body: JSON.stringify({ token: 'test', location }),
+          });
+          assert(response.status === 403, `${endpoint} harus menolak lokasi yang tidak valid`);
+        }
+      }
+    });
+
     // TEST 4: CHECK-IN
     await test("Test 4: Proteksi check-in dan duplikasi", async () => {
       const qrResponse = await fetch(
@@ -178,6 +192,7 @@ async function runTests() {
         },
         body: JSON.stringify({
           token: qrBody.data.token,
+          location: testLocation(),
         }),
       });
 
@@ -205,6 +220,7 @@ async function runTests() {
         },
         body: JSON.stringify({
           token: "FAKE_EXPIRED_OR_INVALID_TOKEN_999",
+          location: testLocation(),
         }),
       });
 
@@ -832,7 +848,7 @@ async function runTests() {
           "Content-Type": "application/json",
           Cookie: cookieBudi,
         },
-        body: JSON.stringify({ token: qrBody.data.token }),
+        body: JSON.stringify({ token: qrBody.data.token, location: testLocation() }),
       });
       const body = await readJson(res);
       assert(res.ok, "Respons scan terpadu harus HTTP 200");

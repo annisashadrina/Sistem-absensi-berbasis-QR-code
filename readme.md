@@ -15,6 +15,7 @@ Sistem ini mengusung filosofi **Zero Mobile App**: Karyawan **tidak perlu mengin
 ### 🎯 Karakteristik Utama:
 - ⏱️ **Dynamic QR Code (Rotasi 5 Detik)**: QR Code berganti otomatis setiap 5 detik di layar monitor kantor.
 - 🎯 **QR Bersama**: Beberapa pegawai yang sudah login dapat menggunakan token QR yang sama selama masih berlaku.
+- 📍 **Lokasi Sekolah**: Presensi masuk dan pulang memerlukan izin lokasi perangkat dalam radius sekolah yang dikonfigurasi.
 - ⏰ **Waktu Server sebagai Sumber Kebenaran Mutlak**: Jam di perangkat karyawan tidak berpengaruh sama sekali terhadap penentuan status tepat waktu atau terlambat.
 - 🔒 **Server-Side Persistent Cookie Session**: QR Code **tidak menyimpan data identitas karyawan**. Identitas diperoleh dari sesi login browser yang terenkripsi dan disimpan via cookie `HttpOnly` (30 hari).
 - 🏆 **Leaderboard 5 Karyawan Terawal**: Menampilkan 5 pegawai yang datang paling awal secara real-time di layar monitor TV kantor.
@@ -77,11 +78,14 @@ Sistem tidak mengandalkan satu mekanisme tunggal, melainkan perlindungan multi-l
 | :--- | :--- | :--- |
 | **Dynamic QR (5s)** | Token dirotasi setiap 5 detik, dengan toleransi jaringan 2,5 detik | Membatasi masa berlaku kode; kode yang dibagikan masih dapat digunakan selama berlaku. |
 | **QR Bersama** | Token aktif dapat dipakai beberapa akun | Mendukung presensi bersamaan; tidak menjamin kehadiran fisik atau mencegah berbagi kode selama masa berlaku. |
+| **Radius Lokasi** | Server memeriksa lokasi, waktu, dan akurasi yang dikirim perangkat | Menolak lokasi di luar radius, tetapi data lokasi perangkat masih dapat dipalsukan. |
 | **Identitas Terisolasi** | Payload QR hanya berisi token acak kriptografis (tanpa NIK/User ID) | QR code tidak bisa diretas untuk mengabsenkan orang lain tanpa login akun yang sah. |
 | **Server Timestamp** | Waktu absensi diambil dari jam backend (WIB) | Karyawan tidak bisa mengubah jam di HP mereka untuk berpura-pura tepat waktu. |
 | **Cookie `HttpOnly`** | Cookie `absensi_session` dilindungi flag `HttpOnly`, `SameSite=Lax` | Mencegah pencurian token sesi melalui serangan XSS pada browser. |
 | **Anti-Duplicate Rule** | Database constraint `UNIQUE(employee_id, attendance_date)` | Karyawan dijamin tidak bisa melakukan check-in ganda di tanggal yang sama. |
 | **Audit Logging** | Setiap kegagalan token (`INVALID_QR`, `EXPIRED_QR`, `DUPLICATE`) dicatat | Admin dapat mendeteksi percobaan kecurangan lengkap dengan IP dan User-Agent. |
+
+Lokasi sekolah dikonfigurasi melalui `SCHOOL_LATITUDE`, `SCHOOL_LONGITUDE`, dan `ATTENDANCE_RADIUS_METERS` (bawaan -7.3554, 112.7560, dan 100 meter). Pengguna harus mengizinkan lokasi dan mengaktifkan GPS; lokasi dengan akurasi lebih dari 100 meter atau berusia lebih dari 60 detik ditolak. Browser pada ponsel memerlukan alamat HTTPS untuk akses lokasi. Jika izin lokasi atau pembacaan GPS memakan waktu hingga QR kedaluwarsa, scan QR terbaru. Perubahan variabel `.env` pada Docker memerlukan pembuatan ulang container.
 
 ---
 

@@ -3,6 +3,7 @@ import { requireAuth } from '../middlewares/authMiddleware.js';
 import { processCheckIn, processCheckOut, processUnifiedScan, getEmployeeTodayStatus, getLocalDateString } from '../services/attendanceService.js';
 import { getDb } from '../../db/index.js';
 import { safeMessage } from '../utils/clientError.js';
+import { requireAttendanceLocation } from '../middlewares/attendanceLocation.js';
 
 const router = express.Router();
 
@@ -11,7 +12,7 @@ const router = express.Router();
  * Menghilangkan pilihan manual Absen Masuk vs Absen Pulang.
  * Body: { token: "QR_TOKEN" }
  */
-router.post('/scan', requireAuth, async (req, res) => {
+router.post('/scan', requireAuth, requireAttendanceLocation, async (req, res) => {
   try {
     const { token } = req.body;
     if (!token || typeof token !== 'string' || token.length > 256) {
@@ -47,7 +48,7 @@ router.post('/scan', requireAuth, async (req, res) => {
  * Bab 27: Endpoint Check-In
  * Body: { token: "QR_TOKEN" }
  */
-router.post('/check-in', requireAuth, async (req, res) => {
+router.post('/check-in', requireAuth, requireAttendanceLocation, async (req, res) => {
   try {
     const { token } = req.body;
     if (!token || typeof token !== 'string' || token.length > 256) {
@@ -83,7 +84,7 @@ router.post('/check-in', requireAuth, async (req, res) => {
  * Bab 28: Endpoint Check-Out
  * Body: { token: "QR_TOKEN" }
  */
-router.post('/check-out', requireAuth, async (req, res) => {
+router.post('/check-out', requireAuth, requireAttendanceLocation, async (req, res) => {
   try {
     const { token } = req.body;
     if (!token || typeof token !== 'string' || token.length > 256) {

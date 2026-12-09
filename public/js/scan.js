@@ -160,6 +160,8 @@ async function startCamera() {
   }
 
   try {
+    cameraStatusText.textContent = 'Memeriksa lokasi perangkat...';
+    await getAttendanceLocation();
     cameraStatusText.textContent = 'Menghubungkan ke kamera...';
     const constraints = {
       video: {
@@ -182,7 +184,7 @@ async function startCamera() {
     detectQrLoop();
   } catch (err) {
     console.error('Gagal membuka kamera:', err);
-    cameraStatusText.textContent = 'Kamera tidak dapat diakses (' + err.message + ')';
+    cameraStatusText.textContent = err.message || 'Kamera atau lokasi tidak dapat diakses.';
     btnStartCamera.textContent = '📷 Buka Kamera';
   }
 }
@@ -264,14 +266,15 @@ async function submitAttendance(token) {
     return;
   }
 
-  cameraStatusText.textContent = 'Memvalidasi token QR ke server...';
+  cameraStatusText.textContent = 'Memeriksa lokasi dan memvalidasi QR...';
 
   try {
+    const location = await getAttendanceLocation();
     // Gunakan endpoint terpadu /api/attendance/scan (otomatis mendeteksi masuk/pulang & feedback)
     const res = await fetch('/api/attendance/scan', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token })
+      body: JSON.stringify({ token, location })
     });
 
     const data = await res.json();
@@ -333,11 +336,11 @@ async function submitAttendance(token) {
   } catch (err) {
     showResultModal({
       type: 'error',
-      title: 'KONEKSI GAGAL',
+      title: 'ABSENSI GAGAL',
       name: currentUser.name,
       time: '--:--',
       statusText: '❌ Gangguan Jaringan',
-      message: 'Tidak dapat menghubungi server. Pastikan Anda terhubung ke jaringan kantor.'
+      message: err.message || 'Tidak dapat menghubungi server. Periksa koneksi Anda.'
     });
   } finally {
     isProcessing = false;
